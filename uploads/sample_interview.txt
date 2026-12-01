@@ -1,0 +1,4 @@
+Interview transcript (simulated)
+Investigator: Please describe the event.
+Witness: We noticed the problem during the flight and followed the checklist.
+Investigator: Thank you. This is sample text for the demo.
