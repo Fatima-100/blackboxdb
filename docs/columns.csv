@@ -1,0 +1,209 @@
+table_name,ordinal,column_name,data_type,nullability,is_identity,is_computed,computed_definition,default_definition,is_pk,is_fk,temporal_type
+Aircraft,1,aircraft_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Aircraft,2,registration_no,varchar(12),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Aircraft,3,airline_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Aircraft,4,type_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Aircraft,5,year_built,smallint,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Aircraft,6,status,varchar(10),NOT NULL,False,False,,('Active'),0,0,NON_TEMPORAL_TABLE
+Aircraft_Category,1,category_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Aircraft_Category,2,category_name,varchar(30),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Aircraft_Type,1,type_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Aircraft_Type,2,manufacturer,varchar(60),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Aircraft_Type,3,model,varchar(60),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Aircraft_Type,4,category_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Airline,1,airline_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Airline,2,name,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Airline,3,country,varchar(60),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Airline,4,iata_code,char(2),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Airport,1,airport_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Airport,2,iata_code,char(3),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Airport,3,icao_code,char(4),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Airport,4,name,varchar(120),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Airport,5,city,varchar(80),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Airport,6,country,varchar(60),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Airport,7,latitude,"decimal(9,6)",NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Airport,8,longitude,"decimal(9,6)",NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Audit_Log,1,log_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Audit_Log,2,table_name,varchar(40),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Audit_Log,3,record_id,int,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Audit_Log,4,action_type,varchar(10),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Audit_Log,5,column_name,varchar(60),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Audit_Log,6,old_value,varchar(500),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Audit_Log,7,new_value,varchar(500),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Audit_Log,8,changed_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Audit_Log,9,changed_by,varchar(100),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Cause,1,cause_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Cause,2,cause_name,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Cause,3,category_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Cause_Category,1,category_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Cause_Category,2,category_name,varchar(40),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Crew_Member,1,crew_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Crew_Member,2,name,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Crew_Member,3,role,varchar(40),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Crew_Member,4,license_no,varchar(30),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Crew_Member,5,experience_years,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+DDL_Log,1,log_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+DDL_Log,2,event_type,varchar(30),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+DDL_Log,3,object_name,varchar(128),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+DDL_Log,4,login_name,varchar(128),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+DDL_Log,5,command_text,nvarchar(MAX),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+DDL_Log,6,event_time,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Evidence_Document,1,doc_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Evidence_Document,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Evidence_Document,3,doc_type,varchar(12),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Evidence_Document,4,title,varchar(150),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Evidence_Document,5,file_path,varchar(300),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Evidence_Document,6,file_size_kb,int,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Evidence_Document,7,uploaded_by,varchar(100),NULL,False,False,,(suser_sname()),0,0,NON_TEMPORAL_TABLE
+Evidence_Document,8,uploaded_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Flight,1,flight_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Flight,2,flight_no,varchar(10),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Flight,3,airline_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Flight,4,aircraft_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Flight,5,origin_airport_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Flight,6,dest_airport_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Flight,7,flight_date,date,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Flight,8,passengers_on_board,smallint,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Import_Batch,1,batch_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Import_Batch,2,file_name,varchar(200),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Batch,3,uploaded_by,varchar(100),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Batch,4,uploaded_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Import_Batch,5,total_rows,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Import_Batch,6,ok_rows,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Import_Batch,7,error_rows,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Import_Batch,8,status,varchar(12),NOT NULL,False,False,,('Uploaded'),0,0,NON_TEMPORAL_TABLE
+Import_Staging,1,stage_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Import_Staging,2,batch_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Import_Staging,3,row_no,int,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,4,raw_date,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,5,raw_location,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,6,raw_registration,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,7,raw_airline,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,8,raw_model,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,9,raw_phase,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,10,raw_fatalities,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,11,raw_injuries,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,12,raw_weather,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Import_Staging,13,row_status,varchar(10),NOT NULL,False,False,,('New'),0,0,NON_TEMPORAL_TABLE
+Import_Staging,14,error_message,varchar(300),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident,1,incident_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Incident,2,aircraft_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Incident,3,airport_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Incident,4,flight_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Incident,5,incident_date,date,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident,6,location,varchar(120),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident,7,phase_of_flight,varchar(20),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident,8,severity,varchar(20),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident,9,fatalities,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Incident,10,injuries,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Incident,11,passengers_on_board,smallint,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident,12,status,varchar(20),NOT NULL,False,False,,('Open'),0,0,NON_TEMPORAL_TABLE
+Incident,13,description,varchar(MAX),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident,14,recorded_by,varchar(100),NULL,False,False,,(suser_sname()),0,0,NON_TEMPORAL_TABLE
+Incident,15,is_deleted,bit,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Incident,16,deleted_at,datetime2(7),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident,17,is_archived,bit,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Incident,18,created_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Incident,19,row_ver,timestamp,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident_Cause,1,incident_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+Incident_Cause,2,cause_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+Incident_Cause,3,is_primary,bit,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Incident_Crew,1,incident_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+Incident_Crew,2,crew_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+Incident_Crew,3,role_on_flight,varchar(40),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident_Crew,4,injury_status,varchar(10),NOT NULL,False,False,,('None'),0,0,NON_TEMPORAL_TABLE
+Incident_Summary,1,summary_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Incident_Summary,2,incident_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Incident_Summary,3,summary_text,varchar(MAX),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident_Summary,4,source,varchar(8),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident_Summary,5,status,varchar(8),NOT NULL,False,False,,('Draft'),0,0,NON_TEMPORAL_TABLE
+Incident_Summary,6,created_by,varchar(100),NULL,False,False,,(suser_sname()),0,0,NON_TEMPORAL_TABLE
+Incident_Summary,7,created_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Incident_Summary,8,approved_by,varchar(100),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Incident_Summary,9,approved_at,datetime2(7),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigation,1,investigation_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Investigation,2,incident_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Investigation,3,lead_investigator_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Investigation,4,start_date,date,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigation,5,end_date,date,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigation,6,probable_cause_summary,varchar(MAX),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigation,7,investigation_days,int,NULL,False,True,"(datediff(day,[start_date],[end_date]))",,0,0,NON_TEMPORAL_TABLE
+Investigation,8,created_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Investigation,9,created_by,varchar(100),NULL,False,False,,(suser_sname()),0,0,NON_TEMPORAL_TABLE
+Investigation,10,row_ver,timestamp,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigation_Team,1,investigation_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+Investigation_Team,2,investigator_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+Investigation_Team,3,role,varchar(12),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigation_Team,4,assigned_date,date,NOT NULL,False,False,,"(CONVERT([date],sysdatetime()))",0,0,NON_TEMPORAL_TABLE
+Investigator,1,investigator_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Investigator,2,name,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigator,3,agency,varchar(80),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigator,4,specialization,varchar(80),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigator,5,supervisor_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Investigator,6,email,varchar(120),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Investigator,7,hire_date,date,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Login_Attempt,1,attempt_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Login_Attempt,2,username,varchar(50),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Login_Attempt,3,success,bit,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Login_Attempt,4,ip_address,varchar(45),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Login_Attempt,5,attempted_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Maintenance_Record,1,maint_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Maintenance_Record,2,aircraft_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Maintenance_Record,3,maint_date,date,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Maintenance_Record,4,maint_type,varchar(20),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Maintenance_Record,5,notes,varchar(500),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Maintenance_Record,6,next_due_date,date,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Notification,1,notification_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Notification,2,user_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Notification,3,type,varchar(20),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Notification,4,title,varchar(120),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Notification,5,body,varchar(500),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Notification,6,link_url,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Notification,7,related_table,varchar(40),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Notification,8,related_id,int,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Notification,9,is_read,bit,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Notification,10,created_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Notification,11,emailed_at,datetime2(7),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Recommendation_History,1,history_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Recommendation_History,2,rec_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Recommendation_History,3,old_status,varchar(10),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Recommendation_History,4,new_status,varchar(10),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Recommendation_History,5,old_due_date,date,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Recommendation_History,6,new_due_date,date,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Recommendation_History,7,changed_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Recommendation_History,8,changed_by,varchar(100),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Recommendation_History,9,note,varchar(300),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,1,rec_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,2,incident_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Safety_Recommendation,3,airline_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Safety_Recommendation,4,rec_text,varchar(MAX),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,5,issued_date,date,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,6,due_date,date,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,7,status,varchar(10),NOT NULL,False,False,,('Open'),0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,8,response_text,varchar(MAX),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,9,closed_date,date,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,10,priority,varchar(6),NOT NULL,False,False,,('Medium'),0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,11,created_at,datetime2(7),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,12,created_by,varchar(100),NULL,False,False,,(suser_sname()),0,0,NON_TEMPORAL_TABLE
+Safety_Recommendation,13,row_ver,timestamp,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Users,1,user_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Users,2,username,varchar(50),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Users,3,full_name,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Users,4,password_hash,varchar(255),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Users,5,role,varchar(20),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Users,6,airline_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Users,7,email,varchar(120),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Users,8,investigator_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Users,9,is_active,bit,NOT NULL,False,False,,((1)),0,0,NON_TEMPORAL_TABLE
+Users,10,failed_count,tinyint,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Users,11,locked_until,datetime2(7),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Users,12,last_login,datetime2(7),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Users,13,password_changed_at,datetime2(7),NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
+Users,14,two_factor_enabled,bit,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+Users,15,totp_secret,varchar(64),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Weather_Condition,1,weather_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+Weather_Condition,2,incident_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+Weather_Condition,3,condition_type,varchar(40),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Weather_Condition,4,visibility_km,"decimal(5,1)",NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Weather_Condition,5,wind_speed_kmh,int,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+Weather_Condition,6,temperature_c,int,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
