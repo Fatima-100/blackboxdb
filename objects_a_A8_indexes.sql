@@ -74,3 +74,4 @@ END
 GO
 PRINT 'A8 indexes done.';
 GO
+
