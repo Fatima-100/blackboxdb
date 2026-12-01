@@ -22,7 +22,7 @@ import pyodbc
 from flask import flash, jsonify, redirect, render_template, request, session, url_for
 from markupsafe import Markup, escape
 
-from db import CONN_STR, clean, conn, execute, query
+from db import CONN_STR, cached_query, clean, clear_cache, execute, get_db, query
 
 SEVERITIES = ("Minor", "Serious", "Major", "Fatal")
 SORTS = (
@@ -90,9 +90,9 @@ def search_page():
 
     rows, total = [], 0
     err = None
-    c = conn()
+    c, should_close = get_db()
+    cur = c.cursor()
     try:
-        cur = c.cursor()
         cur.execute(
             """SET NOCOUNT ON;
                DECLARE @total INT = 0;
@@ -126,7 +126,9 @@ def search_page():
         err = clean(e)
         flash(f"Search error: {err}", "danger")
     finally:
-        c.close()
+        cur.close()
+        if should_close:
+            c.close()
 
     total_pages = max(1, (total + page_size - 1) // page_size)
     start_idx = ((page - 1) * page_size + 1) if total > 0 and rows else 0
@@ -135,11 +137,11 @@ def search_page():
     airlines = (
         query("SELECT airline_id, name FROM dbo.Airline WHERE airline_id = ?", (locked,))
         if locked is not None
-        else query("SELECT airline_id, name FROM dbo.Airline ORDER BY name")
+        else cached_query("airlines_min", "SELECT airline_id, name FROM dbo.Airline ORDER BY name")
     )
-    types = query("SELECT type_id, manufacturer, model FROM dbo.Aircraft_Type ORDER BY manufacturer, model")
-    causes = query("SELECT cause_id, cause_name FROM dbo.Cause ORDER BY cause_name")
-    airports = query("SELECT airport_id, iata_code, name, city FROM dbo.Airport ORDER BY name")
+    types = cached_query("types_full", "SELECT type_id, manufacturer, model FROM dbo.Aircraft_Type ORDER BY manufacturer, model")
+    causes = cached_query("causes_full", "SELECT cause_id, cause_name FROM dbo.Cause ORDER BY cause_name")
+    airports = cached_query("airports_min", "SELECT airport_id, iata_code, name, city FROM dbo.Airport ORDER BY name")
 
     # Preserve all active filters for page links
     base_qs = []

@@ -1,98 +1,151 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BlackBoxDB</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<style>
-:root{--ink:#0f1b2d;--ink2:#1a2b45;--paper:#eef1f5;--orange:#ff6a13;--teal:#1f8a8a;--line:#d9dfe7}
-body{font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--paper);color:#1b2433}
-h1,h2,h3,h4,h5,h6{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;letter-spacing:.3px}
-h3{font-size:2rem}
-.shell{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
-.side{background:var(--ink);color:#c9d3e2;padding:24px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
-.brand{display:flex;align-items:center;gap:10px;text-decoration:none;margin-bottom:28px}
-.brand-name{font-family:'Barlow Condensed',sans-serif;font-size:1.7rem;font-weight:700;color:#fff;line-height:1}
-.brand-name b{color:var(--orange)}
-.nav-item{display:block;padding:10px 12px;border-radius:8px;color:#c9d3e2;text-decoration:none;margin-bottom:4px;border-left:4px solid transparent}
-.nav-item:hover{background:var(--ink2);color:#fff}
-.nav-item.active{background:var(--ink2);color:#fff;border-left-color:var(--orange);font-weight:600}
-.side .add{margin-top:14px;border:1px solid var(--orange);color:var(--orange);text-align:center;border-radius:8px;padding:9px;text-decoration:none;font-weight:600}
-.side .add:hover{background:var(--orange);color:#111}
-.side .foot{margin-top:auto;font-size:.82rem;color:#7f90a8;padding-top:14px;border-top:1px solid #243650}
-main{padding:28px 34px;min-width:0}
-a:focus-visible,button:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
-.card{border:1px solid var(--line);border-radius:10px;box-shadow:none}
-.table{--bs-table-bg:#fff}
-.table thead th{background:var(--ink);color:#fff;font-weight:500;border:0}
-.btn-primary{--bs-btn-bg:var(--orange);--bs-btn-border-color:var(--orange);--bs-btn-hover-bg:#e55a0a;--bs-btn-hover-border-color:#e55a0a;--bs-btn-color:#111;--bs-btn-hover-color:#111}
-.btn-dark{--bs-btn-bg:var(--ink);--bs-btn-border-color:var(--ink)}
-.strip{display:grid;grid-template-columns:1fr 1fr 1.2fr;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#fff}
-.strip div{padding:20px 26px}.strip div+div{border-left:1px solid var(--line)}
-.strip .num{font-family:'Barlow Condensed',sans-serif;font-size:3.4rem;font-weight:700;line-height:1}
-.strip .lbl{color:#5b6a80}
-.strip .alert-cell{background:var(--orange);color:#111;text-decoration:none;border-left:0}
-.strip .alert-cell .lbl{color:#3a1500}
-.chartbox{position:relative;height:290px}
-@media(max-width:991px){
- .shell{grid-template-columns:1fr}
- .side{position:static;height:auto;padding:14px}.brand{margin-bottom:10px}
- .menu{display:flex;flex-wrap:wrap;gap:4px}.nav-item{margin:0}
- main{padding:20px 14px}.strip{grid-template-columns:1fr}.strip div+div{border-left:0;border-top:1px solid var(--line)}
-}
-</style></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlackBoxDB — Aviation Safety &amp; Investigation Platform</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/static/theme.css" rel="stylesheet">
+</head>
 <body>
 <div class="shell">
- <aside class="side">
-  <a class="brand" href="/" aria-label="BlackBoxDB home">
-   <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
-    <rect x="2" y="8" width="36" height="24" rx="5" fill="#ff6a13"/>
-    <rect x="2" y="16" width="36" height="3" fill="#fff" opacity=".9"/>
-    <rect x="2" y="22" width="36" height="3" fill="#fff" opacity=".9"/>
-    <circle cx="9" cy="28.5" r="1.7" fill="#0f1b2d"/>
-    <path d="M25 12.5h9" stroke="#0f1b2d" stroke-width="2" stroke-linecap="round"/>
-   </svg>
-   <span class="brand-name">BlackBox<b>DB</b></span>
-  </a>
-  <nav class="menu">
-   {% if role != 'Airline' %}<a class="nav-item {{ 'active' if request.endpoint=='dashboard' }}" href="/">Dashboard</a>{% endif %}
-   <a class="nav-item {{ 'active' if request.endpoint in ('incidents','incident_detail','incident_new','incident_edit','wizard_step') }}" href="/incidents">Incidents</a>
-   <a class="nav-item {{ 'active' if request.endpoint=='search_page' }}" href="/search">Search</a>
-   <a class="nav-item {{ 'active' if request.endpoint=='risk_page' }}" href="/risk">Risk Score</a>
-   <a class="nav-item {{ 'active' if request.endpoint=='map_view' }}" href="/map">Map</a>
-   <a class="nav-item {{ 'active' if request.endpoint=='chat_inbox' }}" href="/chat">Chat <span id="side-chat-badge" class="badge bg-danger ms-1" style="display:none">0</span></a>
-   {% if role != 'Airline' %}<a class="nav-item {{ 'active' if request.endpoint in ('investigators','investigator_detail') }}" href="/investigators">Investigators</a>{% endif %}
-   <a class="nav-item {{ 'active' if request.endpoint=='recommendations' }}" href="/recommendations">Recommendations</a>
-   {% if role != 'Airline' %}<a class="nav-item {{ 'active' if request.endpoint=='reports' }}" href="/reports">Reports</a>
-   
-   {% endif %}
-   {% if role != 'Airline' %}<a class="nav-item {{ 'active' if request.endpoint=='queries' }}" href="/queries">Query Library</a>{% endif %}
-   {% if role != 'Airline' %}<a class="nav-item {{ 'active' if request.endpoint=='coverage' }}" href="/coverage">Clause Coverage</a>{% endif %}
-   {% if role in ('Admin', 'Officer') %}<a class="nav-item {{ 'active' if request.endpoint in ('import_page','import_preview','import_result') }}" href="/import">Import data</a>{% endif %}
-   {% if role != 'Airline' %}<a class="nav-item {{ 'active' if request.endpoint=='audit' }}" href="/audit">Audit log</a>{% endif %}
-   {% if role == 'Admin' %}<a class="nav-item {{ 'active' if request.endpoint=='admin' }}" href="/admin">Admin</a>
-   <a class="nav-item {{ 'active' if request.endpoint=='demo_mode' }}" href="/admin/demo">Demo Mode</a>{% endif %}
-   
-  </nav>
-  {% if can_edit %}<a class="add" href="/incident/new/1?new=1">Add incident</a>{% endif %}
-  <div class="foot"><div class="text-white fw-semibold">{{ full_name }}</div>{{ role }}{% if airline_name %} · {{ airline_name }}{% endif %}<br><a href="/logout" class="text-warning">Log out</a></div>
- </aside>
- <main>
-  <div class="d-flex justify-content-end align-items-center gap-2 mb-3 pb-2 border-bottom">
-    <a href="/chat" class="btn btn-sm btn-outline-dark position-relative">
-      Incident Chat
-      <span id="top-chat-badge" class="badge rounded-pill bg-danger ms-1" style="display:none">0</span>
+  <aside class="side">
+    <a class="brand" href="/" aria-label="BlackBoxDB home">
+      <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="2" y="7" width="36" height="26" rx="6" fill="#ff6a13"/>
+        <rect x="2" y="15" width="36" height="3" fill="#0b1629" opacity=".88"/>
+        <rect x="2" y="22" width="36" height="3" fill="#0b1629" opacity=".88"/>
+        <circle cx="9" cy="29" r="1.8" fill="#0b1629"/>
+        <path d="M24 11.5h10" stroke="#0b1629" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <span class="brand-name">BlackBox<b>DB</b></span>
+        <span class="brand-sub">Safety Intelligence</span>
+      </div>
     </a>
+
+    <nav class="menu">
+      <div class="nav-section">Operations</div>
+      {% if role != 'Airline' %}
+      <a class="nav-item {{ 'active' if request.endpoint in ('dashboard','dashboard_a11') }}" href="/">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        Dashboard
+      </a>
+      {% endif %}
+      <a class="nav-item {{ 'active' if request.endpoint in ('incidents','incident_detail','incident_new','incident_edit','wizard_step') }}" href="/incidents">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        Incidents
+      </a>
+      <a class="nav-item {{ 'active' if request.endpoint=='search_page' }}" href="/search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        Advanced Search
+      </a>
+      <a class="nav-item {{ 'active' if request.endpoint=='recommendations' }}" href="/recommendations">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Recommendations
+      </a>
+      <a class="nav-item {{ 'active' if request.endpoint=='chat_inbox' }}" href="/chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Incident Chat <span id="side-chat-badge" class="badge bg-danger ms-auto" style="display:none">0</span>
+      </a>
+
+      <div class="nav-section">Analytics</div>
+      <a class="nav-item {{ 'active' if request.endpoint=='risk_page' }}" href="/risk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+        Risk Score
+      </a>
+      <a class="nav-item {{ 'active' if request.endpoint=='map_view' }}" href="/map">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+        Incident Map
+      </a>
+      {% if role != 'Airline' %}
+      <a class="nav-item {{ 'active' if request.endpoint in ('investigators','investigator_detail') }}" href="/investigators">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Investigators
+      </a>
+      <a class="nav-item {{ 'active' if request.endpoint=='reports' }}" href="/reports">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Reports
+      </a>
+
+      <div class="nav-section">Database &amp; Admin</div>
+      <a class="nav-item {{ 'active' if request.endpoint=='queries' }}" href="/queries">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        Query Library
+      </a>
+      <a class="nav-item {{ 'active' if request.endpoint=='coverage' }}" href="/coverage">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Clause Coverage
+      </a>
+      {% endif %}
+      {% if role in ('Admin', 'Officer') %}
+      <a class="nav-item {{ 'active' if request.endpoint in ('import_page','import_preview','import_result') }}" href="/import">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Import CSV
+      </a>
+      {% endif %}
+      {% if role != 'Airline' %}
+      <a class="nav-item {{ 'active' if request.endpoint=='audit' }}" href="/audit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Audit Log
+      </a>
+      {% endif %}
+      {% if role == 'Admin' %}
+      <a class="nav-item {{ 'active' if request.endpoint=='admin' }}" href="/admin">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Admin
+      </a>
+      <a class="nav-item {{ 'active' if request.endpoint=='demo_mode' }}" href="/admin/demo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Demo Mode
+      </a>
+      {% endif %}
+    </nav>
+
+    {% if can_edit %}
+    <a class="add" href="/incident/new/1?new=1">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Report Incident
+    </a>
+    {% endif %}
+
+    <div class="foot">
+      <div class="text-white fw-semibold">{{ full_name }}</div>
+      <div>{{ role }}{% if airline_name %} &middot; {{ airline_name }}{% endif %}</div>
+      <a href="/logout" class="text-warning text-decoration-none d-inline-block mt-1">Sign out &rarr;</a>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <header class="topbar">
+      <div class="topbar-title">
+        <span>Aviation Incident &amp; Safety Portal</span>
+        <span class="role-pill">{{ role }}</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <a href="/search" class="btn btn-sm btn-outline-secondary">Quick Search</a>
+        <a href="/chat" class="btn btn-sm btn-outline-dark position-relative">
+          Incident Chat
+          <span id="top-chat-badge" class="badge rounded-pill bg-danger ms-1" style="display:none">0</span>
+        </a>
+      </div>
+    </header>
+
+    <main>
+      {% with msgs = get_flashed_messages(with_categories=true) %}
+        {% for cat, m in msgs %}
+          <div class="alert alert-{{ cat }} shadow-sm">{{ m }}</div>
+        {% endfor %}
+      {% endwith %}
+      {% block body %}{% endblock %}
+    </main>
   </div>
-  {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}
-    <div class="alert alert-{{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
-  {% block body %}{% endblock %}
- </main>
 </div>
+
 <script>
 (function(){
   function pollUnread(){
+    if(document.hidden) return;
     fetch('/api/chat/unread').then(function(r){ return r.json(); }).then(function(d){
       var n = (d && typeof d.unread === 'number') ? d.unread : 0;
       ['top-chat-badge','side-chat-badge'].forEach(function(id){
@@ -104,7 +157,8 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--orange);outline-off
     }).catch(function(){});
   }
   pollUnread();
-  setInterval(pollUnread, 5000);
+  setInterval(pollUnread, 30000);
 })();
 </script>
-</body></html>
+</body>
+</html>

@@ -21,7 +21,7 @@ Wire into app.py (just before `if __name__ == "__main__":`):
 import pyodbc
 from flask import jsonify, render_template, request, session
 
-from db import clean, conn, execute, query
+from db import clean, conn, execute, get_db, query
 
 
 def _uid():
@@ -130,9 +130,9 @@ def _serialize_rows(rows):
 
 
 def _call_get_thread(cid, page=1, page_size=50, search=None, after_id=None):
-    c = conn()
+    c, should_close = get_db()
+    cur = c.cursor()
     try:
-        cur = c.cursor()
         cur.execute(
             "SET NOCOUNT ON; EXEC dbo.sp_GetThread @conversation_id=?, @page=?, @page_size=?, @search=?, @after_id=?;",
             (cid, page, page_size, search or None, after_id),
@@ -141,7 +141,9 @@ def _call_get_thread(cid, page=1, page_size=50, search=None, after_id=None):
         rows = [dict(zip(cols, r)) for r in cur.fetchall()] if cols else []
         return _serialize_rows(rows)
     finally:
-        c.close()
+        cur.close()
+        if should_close:
+            c.close()
 
 
 def _unread_summary(uid):

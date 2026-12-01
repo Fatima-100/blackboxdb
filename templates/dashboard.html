@@ -32,26 +32,26 @@
       <h6 class="mb-0">Incidents per year <small class="text-muted fw-normal">(by severity — click a bar)</small></h6>
       <button class="btn btn-sm btn-outline-secondary" id="dl-year-png">PNG</button>
     </div>
-    <div class="chartbox"><div id="spin1" class="d-flex justify-content-center align-items-center h-100"><div class="spinner-border text-secondary"></div></div><canvas id="c-year" style="display:none"></canvas></div>
+    <div class="chartbox"><div id="spin1" class="chart-spin" style="display:flex;justify-content:center;align-items:center;height:100%"><div class="spinner-border text-secondary"></div></div><canvas id="c-year" style="display:none"></canvas></div>
   </div></div>
   <div class="col-lg-6"><div class="card p-3">
     <div class="d-flex justify-content-between align-items-center mb-1">
       <h6 class="mb-0">Top causes <small class="text-muted fw-normal">(click to filter)</small></h6>
       <button class="btn btn-sm btn-outline-secondary" id="dl-cause-png">PNG</button>
     </div>
-    <div class="chartbox"><div id="spin2" class="d-flex justify-content-center align-items-center h-100"><div class="spinner-border text-secondary"></div></div><canvas id="c-cause" style="display:none"></canvas></div>
+    <div class="chartbox"><div id="spin2" class="chart-spin" style="display:flex;justify-content:center;align-items:center;height:100%"><div class="spinner-border text-secondary"></div></div><canvas id="c-cause" style="display:none"></canvas></div>
   </div></div>
   <div class="col-lg-4"><div class="card p-3">
     <h6>Severity split <small class="text-muted fw-normal">(click to filter)</small></h6>
-    <div class="chartbox"><div id="spin3" class="d-flex justify-content-center align-items-center h-100"><div class="spinner-border text-secondary"></div></div><canvas id="c-sev" style="display:none"></canvas></div>
+    <div class="chartbox"><div id="spin3" class="chart-spin" style="display:flex;justify-content:center;align-items:center;height:100%"><div class="spinner-border text-secondary"></div></div><canvas id="c-sev" style="display:none"></canvas></div>
   </div></div>
   <div class="col-lg-4"><div class="card p-3">
     <h6>Fatalities per phase</h6>
-    <div class="chartbox"><div id="spin4" class="d-flex justify-content-center align-items-center h-100"><div class="spinner-border text-secondary"></div></div><canvas id="c-phase" style="display:none"></canvas></div>
+    <div class="chartbox"><div id="spin4" class="chart-spin" style="display:flex;justify-content:center;align-items:center;height:100%"><div class="spinner-border text-secondary"></div></div><canvas id="c-phase" style="display:none"></canvas></div>
   </div></div>
   <div class="col-lg-4"><div class="card p-3">
     <h6>Monthly seasonality</h6>
-    <div class="chartbox"><div id="spin5" class="d-flex justify-content-center align-items-center h-100"><div class="spinner-border text-secondary"></div></div><canvas id="c-month" style="display:none"></canvas></div>
+    <div class="chartbox"><div id="spin5" class="chart-spin" style="display:flex;justify-content:center;align-items:center;height:100%"><div class="spinner-border text-secondary"></div></div><canvas id="c-month" style="display:none"></canvas></div>
   </div></div>
 </div>
 
@@ -79,7 +79,7 @@
     </table>
     <p id="tbl-empty" class="text-muted text-center py-3" style="display:none">No incidents match the current filters.</p>
   </div>
-  <nav id="pager" class="d-flex justify-content-between align-items-center mt-2" style="display:none!important"></nav>
+  <nav id="pager" class="mt-2" style="display:none;justify-content:space-between;align-items:center"></nav>
 </div>
 
 {# ---- Chart.js (local first, CDN fallback) ---- #}
@@ -189,6 +189,7 @@ function loadYearly(){
       sev.forEach(function(s,i){ cYear.data.datasets[i].data = d[s]||[]; });
       cYear.update();
     }
+    drawSeverityFromYearly(d);
   });
 }
 
@@ -229,36 +230,32 @@ function loadCauses(){
 }
 
 // ============================================================
-// SEVERITY doughnut (click = filter by severity)
+// SEVERITY doughnut (derived directly from loadYearly response)
 // ============================================================
-function loadSeverity(){
-  show('spin3'); hide('c-sev');
-  // derive from yearly totals (already fetched), or fetch phase for counts
-  apiFetch('/api/stats/yearly'+qs(), function(d){
-    hide('spin3'); show('c-sev');
-    var sevs=['Minor','Serious','Major','Fatal'];
-    var vals = sevs.map(function(s){
-      return (d[s]||[]).reduce(function(a,b){return a+b;},0);
-    });
-    var colors = sevs.map(function(s){ return SEV_COLOR[s]; });
-    if(!cSev){
-      var ctx = document.getElementById('c-sev').getContext('2d');
-      cSev = new Chart(ctx,{type:'doughnut',
-        data:{labels:sevs, datasets:[{data:vals,backgroundColor:colors,borderWidth:2}]},
-        options:chartOpt({cutout:'62%',plugins:{legend:{position:'bottom'}},
-          onClick:function(evt,els){
-            if(!els.length) return;
-            var s = sevs[els[0].index];
-            F.severity = (F.severity===s)?null:s;
-            refreshAll();
-          }
-        })
-      });
-    } else {
-      cSev.data.datasets[0].data = vals;
-      cSev.update();
-    }
+function drawSeverityFromYearly(d){
+  hide('spin3'); show('c-sev');
+  var sevs=['Minor','Serious','Major','Fatal'];
+  var vals = sevs.map(function(s){
+    return (d[s]||[]).reduce(function(a,b){return a+b;},0);
   });
+  var colors = sevs.map(function(s){ return SEV_COLOR[s]; });
+  if(!cSev){
+    var ctx = document.getElementById('c-sev').getContext('2d');
+    cSev = new Chart(ctx,{type:'doughnut',
+      data:{labels:sevs, datasets:[{data:vals,backgroundColor:colors,borderWidth:2}]},
+      options:chartOpt({cutout:'62%',plugins:{legend:{position:'bottom'}},
+        onClick:function(evt,els){
+          if(!els.length) return;
+          var s = sevs[els[0].index];
+          F.severity = (F.severity===s)?null:s;
+          refreshAll();
+        }
+      })
+    });
+  } else {
+    cSev.data.datasets[0].data = vals;
+    cSev.update();
+  }
 }
 
 // ============================================================
@@ -351,7 +348,7 @@ function loadTable(){
 function renderPager(total, page, size){
   var pages=Math.ceil(total/size);
   var nav=document.getElementById('pager');
-  nav.style.display='';
+  nav.style.display='flex';
   nav.innerHTML='';
   if(pages<=1){nav.style.display='none';return;}
   var prev=document.createElement('button');
@@ -407,9 +404,9 @@ function renderChips(){
 function refreshAll(){
   PAGE=1;
   renderChips();
+  show('spin3'); hide('c-sev');
   loadYearly();
   loadCauses();
-  loadSeverity();
   loadPhase();
   loadMonthly();
   loadTable();
@@ -482,8 +479,15 @@ document.getElementById('dl-csv').addEventListener('click', function(e){
 // ============================================================
 // UTILS
 // ============================================================
-function show(id){ var el=document.getElementById(id); if(el) el.style.display=''; }
-function hide(id){ var el=document.getElementById(id); if(el) el.style.display='none'; }
+function show(id){
+  var el=document.getElementById(id);
+  if(!el) return;
+  el.style.display = el.classList.contains('chart-spin') ? 'flex' : '';
+}
+function hide(id){
+  var el=document.getElementById(id);
+  if(el) el.style.display='none';
+}
 function esc(s){ var d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
 
 // ============================================================

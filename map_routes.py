@@ -13,7 +13,7 @@ import datetime as dt
 import pyodbc
 from flask import jsonify, render_template, request, session
 
-from db import clean, conn, query
+from db import cached_query, clean, get_db, query
 
 VALID_SEVERITIES = ("Minor", "Serious", "Major", "Fatal")
 
@@ -46,7 +46,7 @@ def map_view():
     if locked is not None:
         airlines = query("SELECT airline_id, name FROM dbo.Airline WHERE airline_id = ?", (locked,))
     else:
-        airlines = query("SELECT airline_id, name FROM dbo.Airline ORDER BY name")
+        airlines = cached_query("airlines_min", "SELECT airline_id, name FROM dbo.Airline ORDER BY name")
     return render_template(
         "map.html",
         airlines=airlines,
@@ -68,9 +68,9 @@ def api_map():
     locked = _locked_airline_id()
     airline_id = locked if locked is not None else _int_arg("airline_id", None)
 
-    c = conn()
+    c, should_close = get_db()
+    cur = c.cursor()
     try:
-        cur = c.cursor()
         cur.execute(
             "SET NOCOUNT ON; EXEC dbo.sp_GetMapPoints @from_year=?, @to_year=?, @severity_list=?, @airline_id=?;",
             (from_year, to_year, severity_list, airline_id),
@@ -84,7 +84,9 @@ def api_map():
     except pyodbc.Error as e:
         return jsonify(error=clean(e)), 500
     finally:
-        c.close()
+        cur.close()
+        if should_close:
+            c.close()
 
 
 def register(app, perms):

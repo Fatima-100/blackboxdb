@@ -3,11 +3,13 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 from werkzeug.security import check_password_hash, generate_password_hash
 import pyodbc
 import datetime as dt
-from db import query, execute, clean, conn
+from db import query, cached_query, clear_cache, execute, clean, conn, close_db
 from reports_sql import REPORTS
 
 app = Flask(__name__)
 app.secret_key = "blackboxdb-dev"
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
+app.teardown_appcontext(close_db)
 
 ALL = ("Admin", "Investigator", "Officer", "Airline")
 STAFF = ("Admin", "Investigator", "Officer")
@@ -94,9 +96,9 @@ def incidents():
         if f[key]: sql += f" AND {col}=?"; args.append(f[key])
     rows = query(sql + " ORDER BY i.incident_date DESC", args)
     return render_template("incidents.html", rows=rows, f=f,
-        airlines=query("SELECT * FROM Airline ORDER BY name"),
-        types=query("SELECT * FROM Aircraft_Type ORDER BY model"),
-        years=query("SELECT DISTINCT YEAR(incident_date) AS y FROM Incident ORDER BY y DESC"))
+        airlines=cached_query("airlines", "SELECT * FROM Airline ORDER BY name"),
+        types=cached_query("aircraft_types", "SELECT * FROM Aircraft_Type ORDER BY model"),
+        years=cached_query("incident_years", "SELECT DISTINCT YEAR(incident_date) AS y FROM Incident ORDER BY y DESC"))
 
 @app.route("/incident/<int:iid>")
 def incident_detail(iid):
@@ -316,7 +318,8 @@ def admin_add(kind):
     if kind not in ADMIN_SQL: return "Unknown form", 404
     sql, fields = ADMIN_SQL[kind]
     vals = [request.form[f].strip() for f in fields]
-    run(lambda: execute(sql, vals), f"{kind.title()} added")
+    if run(lambda: execute(sql, vals), f"{kind.title()} added"):
+        clear_cache()
     return redirect(url_for("admin"))
 
 @app.route("/admin/user", methods=["POST"])

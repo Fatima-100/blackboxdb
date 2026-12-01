@@ -16,7 +16,7 @@ import datetime as dt
 import pyodbc
 from flask import jsonify, render_template, request, session
 
-from db import clean, conn, query
+from db import cached_query, clean, get_db, query
 
 # ------------------------------------------------------------------ helpers
 
@@ -50,17 +50,19 @@ def _run_sp_yearly(from_year, to_year, airline_id):
         )
         return [dict(r) for r in rows]
 
-    # Staff path: use the procedure
-    c = conn()
+    # Staff path: use the procedure over pooled connection
+    c, should_close = get_db()
+    cur = c.cursor()
     try:
-        cur = c.cursor()
         cur.execute("SET NOCOUNT ON; EXEC dbo.sp_YearlyStats @from_year=?, @to_year=?",
                     (from_year, to_year))
         cols = [d[0] for d in cur.description]
         rows = [dict(zip(cols, row)) for row in cur.fetchall()]
         return rows
     finally:
-        c.close()
+        cur.close()
+        if should_close:
+            c.close()
 
 
 def _int_arg(name, default, lo=None, hi=None):
@@ -195,9 +197,9 @@ def api_incidents():
     # Airline users always see only their own data
     user_airline = _airline_id()
 
-    c = conn()
+    c, should_close = get_db()
+    cur = c.cursor()
     try:
-        cur = c.cursor()
         cur.execute(
             """SET NOCOUNT ON;
                DECLARE @total INT = 0;
@@ -226,7 +228,9 @@ def api_incidents():
     except pyodbc.Error as e:
         return jsonify(error=clean(e)), 500
     finally:
-        c.close()
+        cur.close()
+        if should_close:
+            c.close()
 
 
 def dashboard_a11():
@@ -245,10 +249,10 @@ def dashboard_a11():
         kpi["overdue"] = query("SELECT COUNT(*) AS n FROM dbo.Safety_Recommendation WHERE status='Open' AND due_date < CAST(GETDATE() AS DATE)", one=True)["n"]
     else:
         kpi["overdue"] = 0
-    # dropdowns for the filter bar
-    airlines  = query("SELECT airline_id, name FROM dbo.Airline ORDER BY name")
-    types     = query("SELECT type_id, model FROM dbo.Aircraft_Type ORDER BY model")
-    causes    = query("SELECT cause_id, cause_name AS name FROM dbo.Cause ORDER BY cause_name")
+    # dropdowns for the filter bar (cached in RAM for 60s)
+    airlines  = cached_query("airlines_min", "SELECT airline_id, name FROM dbo.Airline ORDER BY name")
+    types     = cached_query("types_min", "SELECT type_id, model FROM dbo.Aircraft_Type ORDER BY model")
+    causes    = cached_query("causes_min", "SELECT cause_id, cause_name AS name FROM dbo.Cause ORDER BY cause_name")
     cur_year  = dt.date.today().year
     years     = list(range(cur_year, 1994, -1))
     # Airline users: lock the airline filter
