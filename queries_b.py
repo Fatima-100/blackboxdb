@@ -1,0 +1,351 @@
+"""queries_b.py - B8: Query Library Group 2 (Q24 to Q45) — Joins, Subqueries, Set Ops, CTEs & Window Functions.
+Fixed, read-only SQL queries merged with queries_a.py (Q1 to Q23) on /queries and verified on /coverage.
+"""
+
+QUERIES = [
+    {
+        "id": "Q24",
+        "clause": "INNER JOIN",
+        "question": "Incidents with airline, aircraft type and registration",
+        "why": "Combines four normalized tables to give investigators a complete flight-level view.",
+        "sql": """SELECT TOP 50 i.incident_id, i.incident_date, al.name AS airline,
+       t.manufacturer + ' ' + t.model AS aircraft_type, a.registration_no, i.severity
+  FROM dbo.Incident i
+  INNER JOIN dbo.Aircraft a      ON a.aircraft_id = i.aircraft_id
+  INNER JOIN dbo.Airline al      ON al.airline_id = a.airline_id
+  INNER JOIN dbo.Aircraft_Type t ON t.type_id     = a.type_id
+ WHERE i.is_deleted = 0
+ ORDER BY i.incident_date DESC;""",
+    },
+    {
+        "id": "Q25",
+        "clause": "LEFT JOIN",
+        "question": "Every airline with its incident count, including 0",
+        "why": "Ensures safe airlines with zero incidents are still visible in fleet comparisons.",
+        "sql": """SELECT al.name AS airline, COUNT(i.incident_id) AS incident_count
+  FROM dbo.Airline al
+  LEFT JOIN dbo.Aircraft a ON a.airline_id = al.airline_id
+  LEFT JOIN dbo.Incident i ON i.aircraft_id = a.aircraft_id AND i.is_deleted = 0
+ GROUP BY al.airline_id, al.name
+ ORDER BY incident_count DESC;""",
+    },
+    {
+        "id": "Q26",
+        "clause": "RIGHT JOIN",
+        "question": "Every aircraft type with its incidents, including types with none",
+        "why": "Identifies aircraft models that have a clean safety record alongside high-incident models.",
+        "sql": """SELECT t.manufacturer, t.model, COUNT(i.incident_id) AS incidents
+  FROM dbo.Incident i
+  JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id AND i.is_deleted = 0
+  RIGHT JOIN dbo.Aircraft_Type t ON t.type_id = a.type_id
+ GROUP BY t.type_id, t.manufacturer, t.model
+ ORDER BY incidents DESC;""",
+    },
+    {
+        "id": "Q27",
+        "clause": "FULL OUTER JOIN",
+        "question": "Causes of airline 1 compared with causes of airline 2",
+        "why": "Highlights causes unique to one carrier versus shared industry-wide hazards.",
+        "sql": """SELECT COALESCE(a1.cause_name, a2.cause_name) AS cause_name,
+       COALESCE(a1.n, 0) AS airline_1_count,
+       COALESCE(a2.n, 0) AS airline_2_count
+  FROM (SELECT c.cause_name, COUNT(*) AS n
+          FROM dbo.Incident i JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id
+          JOIN dbo.Incident_Cause ic ON ic.incident_id = i.incident_id
+          JOIN dbo.Cause c ON c.cause_id = ic.cause_id
+         WHERE i.is_deleted = 0 AND a.airline_id = 1
+         GROUP BY c.cause_name) a1
+  FULL OUTER JOIN
+       (SELECT c.cause_name, COUNT(*) AS n
+          FROM dbo.Incident i JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id
+          JOIN dbo.Incident_Cause ic ON ic.incident_id = i.incident_id
+          JOIN dbo.Cause c ON c.cause_id = ic.cause_id
+         WHERE i.is_deleted = 0 AND a.airline_id = 2
+         GROUP BY c.cause_name) a2
+    ON a1.cause_name = a2.cause_name
+ ORDER BY airline_1_count + airline_2_count DESC;""",
+    },
+    {
+        "id": "Q28",
+        "clause": "CROSS JOIN",
+        "question": "Airline by recent year grid with incident counts, zeros filled",
+        "why": "Builds a complete matrix with no missing year-airline cells for trend heatmaps.",
+        "sql": """WITH yrs AS (SELECT DISTINCT YEAR(incident_date) AS yr FROM dbo.Incident WHERE incident_date >= '2021-01-01' AND is_deleted = 0)
+SELECT al.name AS airline, yrs.yr, COUNT(i.incident_id) AS incidents
+  FROM dbo.Airline al
+  CROSS JOIN yrs
+  LEFT JOIN dbo.Aircraft a ON a.airline_id = al.airline_id
+  LEFT JOIN dbo.Incident i ON i.aircraft_id = a.aircraft_id AND YEAR(i.incident_date) = yrs.yr AND i.is_deleted = 0
+ GROUP BY al.name, yrs.yr
+ ORDER BY al.name, yrs.yr;""",
+    },
+    {
+        "id": "Q29",
+        "clause": "SELF JOIN",
+        "question": "Each investigator with the name of their supervisor",
+        "why": "Displays the agency reporting hierarchy stored in a single self-referencing table.",
+        "sql": """SELECT emp.name AS investigator, emp.agency, emp.specialization,
+       COALESCE(sup.name, '(Agency Head)') AS supervisor
+  FROM dbo.Investigator emp
+  LEFT JOIN dbo.Investigator sup ON sup.investigator_id = emp.supervisor_id
+ ORDER BY emp.agency, supervisor, emp.name;""",
+    },
+    {
+        "id": "Q30",
+        "clause": "Scalar subquery",
+        "question": "Incidents with fatalities above the overall average",
+        "why": "Pinpoints severe outlier events that demand priority regulatory review.",
+        "sql": """SELECT TOP 50 incident_id, incident_date, location, severity, fatalities
+  FROM dbo.Incident
+ WHERE is_deleted = 0
+   AND fatalities > (SELECT AVG(CAST(fatalities AS FLOAT)) FROM dbo.Incident WHERE is_deleted = 0)
+ ORDER BY fatalities DESC;""",
+    },
+    {
+        "id": "Q31",
+        "clause": "Correlated subquery",
+        "question": "The latest incident of each aircraft",
+        "why": "Shows the most recent safety event per tail number for fleet status checks.",
+        "sql": """SELECT TOP 50 a.registration_no, i.incident_id, i.incident_date, i.severity, i.location
+  FROM dbo.Incident i
+  JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id
+ WHERE i.is_deleted = 0
+   AND i.incident_date = (
+       SELECT MAX(i2.incident_date)
+         FROM dbo.Incident i2
+        WHERE i2.aircraft_id = i.aircraft_id AND i2.is_deleted = 0
+   )
+ ORDER BY i.incident_date DESC;""",
+    },
+    {
+        "id": "Q32",
+        "clause": "IN with subquery",
+        "question": "Aircraft that had at least one Fatal incident",
+        "why": "Identifies airframes that require special airworthiness inspection.",
+        "sql": """SELECT a.aircraft_id, a.registration_no, al.name AS airline, a.status
+  FROM dbo.Aircraft a
+  JOIN dbo.Airline al ON al.airline_id = a.airline_id
+ WHERE a.aircraft_id IN (
+       SELECT DISTINCT aircraft_id FROM dbo.Incident WHERE severity = 'Fatal' AND is_deleted = 0
+ )
+ ORDER BY al.name, a.registration_no;""",
+    },
+    {
+        "id": "Q33",
+        "clause": "EXISTS and NOT EXISTS",
+        "question": "Airlines with an open recommendation, vs airlines with no incident",
+        "why": "Demonstrates semi-join / anti-join logic for compliance follow-up.",
+        "sql": """SELECT al.name AS airline,
+       CASE WHEN EXISTS (SELECT 1 FROM dbo.Safety_Recommendation r WHERE r.airline_id = al.airline_id AND r.status = 'Open')
+            THEN 'Has Open Recs' ELSE 'All Clear' END AS rec_flag,
+       CASE WHEN NOT EXISTS (SELECT 1 FROM dbo.Aircraft a JOIN dbo.Incident i ON i.aircraft_id = a.aircraft_id WHERE a.airline_id = al.airline_id AND i.is_deleted = 0)
+            THEN 'No Incidents' ELSE 'Has Incidents' END AS incident_flag
+  FROM dbo.Airline al
+ ORDER BY al.name;""",
+    },
+    {
+        "id": "Q34",
+        "clause": "Derived table",
+        "question": "Aircraft types whose average fatalities exceed the average of type averages",
+        "why": "Two-level aggregation spots aircraft models with disproportionately severe outcomes.",
+        "sql": """SELECT model, avg_fatalities
+  FROM (
+      SELECT t.model, CAST(AVG(CAST(i.fatalities AS FLOAT)) AS DECIMAL(8,2)) AS avg_fatalities
+        FROM dbo.Incident i
+        JOIN dbo.Aircraft a      ON a.aircraft_id = i.aircraft_id
+        JOIN dbo.Aircraft_Type t ON t.type_id     = a.type_id
+       WHERE i.is_deleted = 0
+       GROUP BY t.type_id, t.model
+  ) per_type
+ WHERE avg_fatalities > (
+       SELECT AVG(avg_f) FROM (
+           SELECT AVG(CAST(i.fatalities AS FLOAT)) AS avg_f
+             FROM dbo.Incident i JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id
+            WHERE i.is_deleted = 0
+            GROUP BY a.type_id
+       ) x
+ )
+ ORDER BY avg_fatalities DESC;""",
+    },
+    {
+        "id": "Q35",
+        "clause": "UNION",
+        "question": "One deduplicated search list of airline names and airport names",
+        "why": "Feeds a unified autocomplete directory across operators and locations.",
+        "sql": """SELECT 'Airline' AS kind, name FROM dbo.Airline
+UNION
+SELECT 'Airport' AS kind, name FROM dbo.Airport
+ORDER BY kind, name;""",
+    },
+    {
+        "id": "Q36",
+        "clause": "UNION ALL",
+        "question": "Fatal and Major incidents combined in one list with a priority tag",
+        "why": "Avoids the extra sort/dedup cost of UNION when sets are already mutually exclusive.",
+        "sql": """SELECT TOP 25 'Priority-1 Fatal' AS tag, incident_id, incident_date, location, fatalities
+  FROM dbo.Incident WHERE severity = 'Fatal' AND is_deleted = 0
+UNION ALL
+SELECT TOP 25 'Priority-2 Major' AS tag, incident_id, incident_date, location, fatalities
+  FROM dbo.Incident WHERE severity = 'Major' AND is_deleted = 0
+ORDER BY tag, incident_date DESC;""",
+    },
+    {
+        "id": "Q37",
+        "clause": "INTERSECT",
+        "question": "Aircraft types that have both Takeoff and Landing incidents",
+        "why": "Finds models experiencing hazards across both critical terminal flight phases.",
+        "sql": """SELECT t.model
+  FROM dbo.Incident i JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id JOIN dbo.Aircraft_Type t ON t.type_id = a.type_id
+ WHERE i.phase_of_flight = 'Takeoff' AND i.is_deleted = 0
+INTERSECT
+SELECT t.model
+  FROM dbo.Incident i JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id JOIN dbo.Aircraft_Type t ON t.type_id = a.type_id
+ WHERE i.phase_of_flight = 'Landing' AND i.is_deleted = 0
+ORDER BY model;""",
+    },
+    {
+        "id": "Q38",
+        "clause": "EXCEPT",
+        "question": "Airlines with incidents that currently have no open safety recommendation",
+        "why": "Separates carriers with closed compliance loops from those with pending actions.",
+        "sql": """SELECT DISTINCT al.name AS airline
+  FROM dbo.Incident i JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id JOIN dbo.Airline al ON al.airline_id = a.airline_id
+ WHERE i.is_deleted = 0
+EXCEPT
+SELECT DISTINCT al.name
+  FROM dbo.Safety_Recommendation r JOIN dbo.Airline al ON al.airline_id = r.airline_id
+ WHERE r.status = 'Open'
+ORDER BY airline;""",
+    },
+    {
+        "id": "Q39",
+        "clause": "CTE",
+        "question": "Yearly incident counts and year-over-year change",
+        "why": "Makes multi-step trend analysis readable without repeating subqueries.",
+        "sql": """WITH yearly AS (
+    SELECT YEAR(incident_date) AS yr, COUNT(*) AS incidents
+      FROM dbo.Incident WHERE is_deleted = 0
+     GROUP BY YEAR(incident_date)
+)
+SELECT yr, incidents,
+       LAG(incidents) OVER (ORDER BY yr) AS prev_year,
+       incidents - LAG(incidents) OVER (ORDER BY yr) AS yoy_change
+  FROM yearly
+ ORDER BY yr;""",
+    },
+    {
+        "id": "Q40",
+        "clause": "Several CTEs",
+        "question": "Incidents per airline joined with unresolved recommendations per airline",
+        "why": "Combines independent aggregations cleanly to compare incident volume vs compliance backlog.",
+        "sql": """WITH inc_cnt AS (
+    SELECT a.airline_id, COUNT(*) AS incidents, SUM(i.fatalities) AS fatalities
+      FROM dbo.Incident i JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id
+     WHERE i.is_deleted = 0
+     GROUP BY a.airline_id
+),
+rec_cnt AS (
+    SELECT airline_id, COUNT(*) AS open_recs
+      FROM dbo.Safety_Recommendation WHERE status = 'Open'
+     GROUP BY airline_id
+)
+SELECT al.name AS airline,
+       COALESCE(ic.incidents, 0)  AS incidents,
+       COALESCE(ic.fatalities, 0) AS fatalities,
+       COALESCE(rc.open_recs, 0)  AS open_recs
+  FROM dbo.Airline al
+  LEFT JOIN inc_cnt ic ON ic.airline_id = al.airline_id
+  LEFT JOIN rec_cnt rc ON rc.airline_id = al.airline_id
+ ORDER BY open_recs DESC, incidents DESC;""",
+    },
+    {
+        "id": "Q41",
+        "clause": "Recursive CTE",
+        "question": "Full supervisor reporting chain of an investigator",
+        "why": "Traverses arbitrary-depth hierarchies inside SQL Server without application loops.",
+        "sql": """WITH chain AS (
+    SELECT 0 AS lvl, investigator_id, name, agency, supervisor_id
+      FROM dbo.Investigator
+     WHERE investigator_id = (SELECT MAX(investigator_id) FROM dbo.Investigator WHERE supervisor_id IS NOT NULL)
+    UNION ALL
+    SELECT c.lvl + 1, s.investigator_id, s.name, s.agency, s.supervisor_id
+      FROM chain c JOIN dbo.Investigator s ON s.investigator_id = c.supervisor_id
+     WHERE c.supervisor_id IS NOT NULL
+)
+SELECT lvl AS level_up, investigator_id, name, agency
+  FROM chain
+ ORDER BY lvl
+OPTION (MAXRECURSION 10);""",
+    },
+    {
+        "id": "Q42",
+        "clause": "ROW_NUMBER, RANK, DENSE_RANK",
+        "question": "Airlines ranked by fatalities within each recent year (showing tie differences)",
+        "why": "Contrasts strict sequence (ROW_NUMBER) with gapped (RANK) and gapless (DENSE_RANK) tie handling.",
+        "sql": """WITH by_al AS (
+    SELECT YEAR(i.incident_date) AS yr, al.name AS airline, SUM(i.fatalities) AS fatalities
+      FROM dbo.Incident i
+      JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id
+      JOIN dbo.Airline al ON al.airline_id = a.airline_id
+     WHERE i.is_deleted = 0 AND i.incident_date >= '2022-01-01'
+     GROUP BY YEAR(i.incident_date), al.name
+)
+SELECT yr, airline, fatalities,
+       ROW_NUMBER() OVER (PARTITION BY yr ORDER BY fatalities DESC, airline) AS rn,
+       RANK()       OVER (PARTITION BY yr ORDER BY fatalities DESC) AS rnk,
+       DENSE_RANK() OVER (PARTITION BY yr ORDER BY fatalities DESC) AS drnk
+  FROM by_al
+ ORDER BY yr DESC, rn;""",
+    },
+    {
+        "id": "Q43",
+        "clause": "NTILE(4)",
+        "question": "Aircraft split into 4 risk quartiles by incident count",
+        "why": "Divides the fleet into four equal bands (Q1 highest risk to Q4 lowest risk) for audit targeting.",
+        "sql": """WITH cnt AS (
+    SELECT a.registration_no, al.name AS airline, COUNT(i.incident_id) AS incidents
+      FROM dbo.Aircraft a
+      JOIN dbo.Airline al ON al.airline_id = a.airline_id
+      LEFT JOIN dbo.Incident i ON i.aircraft_id = a.aircraft_id AND i.is_deleted = 0
+     GROUP BY a.aircraft_id, a.registration_no, al.name
+)
+SELECT registration_no, airline, incidents,
+       NTILE(4) OVER (ORDER BY incidents DESC, registration_no) AS risk_quartile
+  FROM cnt
+ ORDER BY risk_quartile, incidents DESC;""",
+    },
+    {
+        "id": "Q44",
+        "clause": "LAG and LEAD",
+        "question": "Incidents this year compared with both the previous year and the next year",
+        "why": "Smooths short-term spikes by viewing each year in the context of its neighbours.",
+        "sql": """WITH y AS (
+    SELECT YEAR(incident_date) AS yr, COUNT(*) AS incidents
+      FROM dbo.Incident WHERE is_deleted = 0
+     GROUP BY YEAR(incident_date)
+)
+SELECT yr,
+       LAG(incidents)  OVER (ORDER BY yr) AS prev_year,
+       incidents AS this_year,
+       LEAD(incidents) OVER (ORDER BY yr) AS next_year
+  FROM y
+ ORDER BY yr;""",
+    },
+    {
+        "id": "Q45",
+        "clause": "Running SUM OVER",
+        "question": "Cumulative fatalities over time by year",
+        "why": "Shows long-term historical fatality trajectory alongside each year's contribution.",
+        "sql": """WITH y AS (
+    SELECT YEAR(incident_date) AS yr, SUM(fatalities) AS yearly_fatalities
+      FROM dbo.Incident WHERE is_deleted = 0
+     GROUP BY YEAR(incident_date)
+)
+SELECT yr, yearly_fatalities,
+       SUM(yearly_fatalities) OVER (ORDER BY yr ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cumulative_fatalities
+  FROM y
+ ORDER BY yr;""",
+    },
+]
+
+BY_ID = {q["id"]: q for q in QUERIES}

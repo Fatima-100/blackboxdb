@@ -8,7 +8,12 @@ Only IDs from the fixed list in queries_a.py can run; users never type SQL.
 import time
 from flask import render_template, request, flash
 from db import query
-from queries_a import QUERIES, BY_ID
+from queries_a import QUERIES as QUERIES_A
+from queries_b import QUERIES as QUERIES_B
+from coverage import CLAUSES
+
+QUERIES = QUERIES_A + QUERIES_B
+BY_ID = {q["id"]: q for q in QUERIES}
 
 MAX_ROWS = 200
 STAFF = ("Admin", "Investigator", "Officer")
@@ -42,6 +47,13 @@ def queries():
                            error=error, max_rows=MAX_ROWS)
 
 
+def coverage():
+    covered = sum(1 for _, _, proofs in CLAUSES if proofs)
+    return render_template("coverage.html", rows=CLAUSES, covered=covered, total=len(CLAUSES))
+
+
 def register(app, perms):
     perms["queries"] = STAFF
+    perms["coverage"] = STAFF
     app.add_url_rule("/queries", "queries", queries)
+    app.add_url_rule("/coverage", "coverage", coverage)

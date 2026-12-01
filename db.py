@@ -12,10 +12,12 @@ CONN_STR = (f"DRIVER={{{DRIVER}}};SERVER={SERVER};DATABASE=blackboxdb;"
 
 def conn():
     c = pyodbc.connect(CONN_STR)
-    # Tell SQL Server who is logged in, so the audit triggers can record the user name.
+    # Tell SQL Server who is logged in (audit triggers) and airline_id (v_airline_public security view).
     if has_request_context() and session.get("username"):
         cur = c.cursor()
         cur.execute("EXEC sp_set_session_context @key = N'app_user', @value = ?", session["username"])
+        if session.get("role") == "Airline" and session.get("airline_id") is not None:
+            cur.execute("EXEC sp_set_session_context @key = N'airline_id', @value = ?", int(session["airline_id"]))
         cur.close()
     return c
 

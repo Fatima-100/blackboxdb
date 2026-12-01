@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h3 class="mb-0">SQL Clause Coverage</h3>
+    <small class="text-muted">Every SQL clause mapped to its live query, view, procedure, or lab proof</small>
+  </div>
+  <span class="badge bg-success fs-6">{{ covered }} of {{ total }} clauses covered</span>
+</div>
+
+<div class="card p-0 overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead>
+        <tr>
+          <th style="width:50px">Status</th>
+          <th>Category</th>
+          <th>SQL Clause / Feature</th>
+          <th>Live Proof</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for cat, clause, proofs in rows %}
+        <tr>
+          <td class="text-center"><span class="badge bg-success">&#10003;</span></td>
+          <td class="fw-semibold">{{ cat }}</td>
+          <td>{{ clause }}</td>
+          <td>
+            {% for p in proofs %}
+              {% if p.startswith('Q') %}
+                <a class="badge text-bg-primary text-decoration-none me-1" href="/queries?id={{ p }}">{{ p }}</a>
+              {% else %}
+                <span class="badge text-bg-secondary me-1">{{ p }}</span>
+              {% endif %}
+            {% endfor %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
