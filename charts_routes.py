@@ -231,13 +231,20 @@ def api_incidents():
 
 def dashboard_a11():
     """GET /dashboard  — interactive chart page (replaces the old static dashboard)."""
-    # KPI strip (same 3 numbers as before, one query)
+    # KPI strip (same 3 numbers as before; works with or without Member B's B4 views)
     kpi = query(
         """SELECT (SELECT COUNT(*) FROM Incident WHERE is_deleted=0) AS incidents,
-                  (SELECT COUNT(*) FROM v_overdue_recommendations)   AS overdue,
                   (SELECT COALESCE(SUM(fatalities),0) FROM Incident WHERE is_deleted=0) AS fatalities""",
         one=True,
     )
+    has_overdue_view = query("SELECT OBJECT_ID(N'dbo.v_overdue_recommendations', N'V') AS oid", one=True)["oid"]
+    has_rec_tbl = query("SELECT OBJECT_ID(N'dbo.Safety_Recommendation', N'U') AS oid", one=True)["oid"]
+    if has_overdue_view:
+        kpi["overdue"] = query("SELECT COUNT(*) AS n FROM dbo.v_overdue_recommendations", one=True)["n"]
+    elif has_rec_tbl:
+        kpi["overdue"] = query("SELECT COUNT(*) AS n FROM dbo.Safety_Recommendation WHERE status='Open' AND due_date < CAST(GETDATE() AS DATE)", one=True)["n"]
+    else:
+        kpi["overdue"] = 0
     # dropdowns for the filter bar
     airlines  = query("SELECT airline_id, name FROM dbo.Airline ORDER BY name")
     types     = query("SELECT type_id, model FROM dbo.Aircraft_Type ORDER BY model")

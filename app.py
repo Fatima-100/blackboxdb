@@ -256,8 +256,24 @@ def reports():
     for title, sql in REPORTS:
         rows = query(sql)
         out.append((title, list(rows[0].keys()) if rows else [], rows))
-    return render_template("reports.html", reports=out,
-        airlines=query("SELECT * FROM v_airline_safety_summary ORDER BY unresolved_recs DESC"))
+    has_summary_view = query("SELECT OBJECT_ID(N'dbo.v_airline_safety_summary', N'V') AS oid", one=True)["oid"]
+    if has_summary_view:
+        airlines = query("SELECT * FROM dbo.v_airline_safety_summary ORDER BY unresolved_recs DESC")
+    else:
+        airlines = query("""SELECT al.airline_id, al.name AS airline,
+                                   COALESCE(x.incidents, 0) AS incidents,
+                                   COALESCE(x.fatalities, 0) AS fatalities,
+                                   COALESCE(y.unresolved, 0) AS unresolved_recs
+                              FROM dbo.Airline al
+                              LEFT JOIN (SELECT a.airline_id, COUNT(*) AS incidents, SUM(i.fatalities) AS fatalities
+                                           FROM dbo.Incident i JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id
+                                          WHERE i.is_deleted = 0
+                                          GROUP BY a.airline_id) x ON x.airline_id = al.airline_id
+                              LEFT JOIN (SELECT airline_id, COUNT(*) AS unresolved
+                                           FROM dbo.Safety_Recommendation WHERE status = 'Open'
+                                          GROUP BY airline_id) y ON y.airline_id = al.airline_id
+                             ORDER BY unresolved_recs DESC""")
+    return render_template("reports.html", reports=out, airlines=airlines)
 
 @app.route("/investigators")
 def investigators():

@@ -256,27 +256,25 @@ def _run_sql_file(cur, path):
 def _reset_worker(username):
     root = os.path.dirname(os.path.abspath(__file__))
     try:
-        # Decide whether merged schema.sql exists or Member A's standalone SQL files
-        if os.path.exists(os.path.join(root, "schema_people.sql")) and os.path.exists(os.path.join(root, "schema.sql")):
-            sql_files = ["schema.sql"]
-            seed_script = "seed.py" if os.path.exists(os.path.join(root, "seed.py")) else "seed_a.py"
-        else:
-            sql_files = [
-                f for f in (
-                    "00_create_db.sql",
-                    "schema_incident.sql",
-                    "objects_a_A4.sql",
-                    "views_a_A5.sql",
-                    "objects_a_A6.sql",
-                    "objects_a_A7.sql",
-                    "objects_a_A7_view.sql",
-                    "objects_a_A8_indexes.sql",
-                    "objects_a_A12.sql",
-                    "objects_a_A13.sql",
-                )
-                if os.path.exists(os.path.join(root, f))
-            ]
-            seed_script = "seed_a.py"
+        sql_files = [
+            f for f in (
+                "00_create_db.sql",
+                "schema_incident.sql",
+                "schema_people.sql",
+                "objects_a_A4.sql",
+                "views_a_A5.sql",
+                "objects_a_A6.sql",
+                "objects_a_A7.sql",
+                "objects_a_A7_view.sql",
+                "objects_a_A8_indexes.sql",
+                "objects_a_A12.sql",
+                "objects_a_A13.sql",
+                "objects_a_A15_chat.sql",
+                "objects_b.sql",
+            )
+            if os.path.exists(os.path.join(root, f))
+        ]
+        seed_script = "seed.py" if os.path.exists(os.path.join(root, "seed_b.py")) else "seed_a.py"
 
         total_steps = len(sql_files) + 2
         master_conn = re.sub(r"DATABASE=[^;]+;", "DATABASE=master;", CONN_STR, flags=re.IGNORECASE)
