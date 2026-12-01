@@ -22,31 +22,31 @@
    and detects the conflict instead of silently overwriting Window A's change.
    ============================================================================ */
 -- --- WINDOW A (step 1) ---
+-- WINDOW A, step 1: remember the version and the original location
 USE blackboxdb;
-DECLARE @verA BINARY(8), @origLocA VARCHAR(255);
-SELECT @verA = row_ver, @origLocA = location FROM dbo.Incident WHERE incident_id = 1;
+DROP TABLE IF EXISTS ##verA, ##verB;
+SELECT row_ver, location AS orig_location INTO ##verA FROM dbo.Incident WHERE incident_id = 1;
 
--- --- WINDOW B (step 2: reads the SAME row_ver before Window A commits) ---
+-- WINDOW B, step 2: read the SAME version before A commits
 USE blackboxdb;
-DECLARE @verB BINARY(8);
-SELECT @verB = row_ver FROM dbo.Incident WHERE incident_id = 1;
+SELECT row_ver INTO ##verB FROM dbo.Incident WHERE incident_id = 1;
 
--- --- WINDOW A (step 3: updates first -> SUCCEEDS, @@ROWCOUNT = 1) ---
-UPDATE dbo.Incident
-   SET location = 'Updated by Window A'
- WHERE incident_id = 1 AND row_ver = @verA;
-SELECT @@ROWCOUNT AS window_a_rows;   -- Expected: 1
+-- WINDOW A, step 3: update first, expect 1 row
+UPDATE i SET location = 'Updated by Window A'
+FROM dbo.Incident i JOIN ##verA a ON i.row_ver = a.row_ver
+WHERE i.incident_id = 1;
+SELECT @@ROWCOUNT AS window_a_rows;      -- 1
 
--- --- WINDOW B (step 4: tries to update with stale @verB -> BLOCKED, @@ROWCOUNT = 0) ---
-UPDATE dbo.Incident
-   SET location = 'Overwritten by Window B'
- WHERE incident_id = 1 AND row_ver = @verB;
-SELECT @@ROWCOUNT AS window_b_rows;   -- Expected: 0 -> App shows "Record changed by another user"
+-- WINDOW B, step 4: stale version, expect 0 rows
+UPDATE i SET location = 'Overwritten by Window B'
+FROM dbo.Incident i JOIN ##verB b ON i.row_ver = b.row_ver
+WHERE i.incident_id = 1;
+SELECT @@ROWCOUNT AS window_b_rows;      -- 0 = "Record changed by another user"
 
--- --- CLEANUP (Window A: restore original location) ---
-UPDATE dbo.Incident SET location = @origLocA WHERE incident_id = 1;
-GO
-
+-- CLEANUP (Window A)
+UPDATE i SET location = a.orig_location
+FROM dbo.Incident i CROSS JOIN ##verA a WHERE i.incident_id = 1;
+DROP TABLE ##verA, ##verB;
 
 /* ============================================================================
    (b) DIRTY READ: READ UNCOMMITTED vs READ COMMITTED

@@ -61,6 +61,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--orange);outline-off
    <a class="nav-item {{ 'active' if request.endpoint=='search_page' }}" href="/search">Search</a>
    <a class="nav-item {{ 'active' if request.endpoint=='risk_page' }}" href="/risk">Risk Score</a>
    <a class="nav-item {{ 'active' if request.endpoint=='map_view' }}" href="/map">Map</a>
+   <a class="nav-item {{ 'active' if request.endpoint=='chat_inbox' }}" href="/chat">Chat <span id="side-chat-badge" class="badge bg-danger ms-1" style="display:none">0</span></a>
    {% if role != 'Airline' %}<a class="nav-item {{ 'active' if request.endpoint in ('investigators','investigator_detail') }}" href="/investigators">Investigators</a>{% endif %}
    <a class="nav-item {{ 'active' if request.endpoint=='recommendations' }}" href="/recommendations">Recommendations</a>
    {% if role != 'Airline' %}<a class="nav-item {{ 'active' if request.endpoint=='reports' }}" href="/reports">Reports</a>
@@ -77,8 +78,32 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--orange);outline-off
   <div class="foot"><div class="text-white fw-semibold">{{ full_name }}</div>{{ role }}{% if airline_name %} · {{ airline_name }}{% endif %}<br><a href="/logout" class="text-warning">Log out</a></div>
  </aside>
  <main>
+  <div class="d-flex justify-content-end align-items-center gap-2 mb-3 pb-2 border-bottom">
+    <a href="/chat" class="btn btn-sm btn-outline-dark position-relative">
+      Incident Chat
+      <span id="top-chat-badge" class="badge rounded-pill bg-danger ms-1" style="display:none">0</span>
+    </a>
+  </div>
   {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}
     <div class="alert alert-{{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
   {% block body %}{% endblock %}
  </main>
-</div></body></html>
+</div>
+<script>
+(function(){
+  function pollUnread(){
+    fetch('/api/chat/unread').then(function(r){ return r.json(); }).then(function(d){
+      var n = (d && typeof d.unread === 'number') ? d.unread : 0;
+      ['top-chat-badge','side-chat-badge'].forEach(function(id){
+        var el = document.getElementById(id);
+        if(!el) return;
+        if(n > 0){ el.textContent = n; el.style.display = ''; }
+        else { el.style.display = 'none'; }
+      });
+    }).catch(function(){});
+  }
+  pollUnread();
+  setInterval(pollUnread, 5000);
+})();
+</script>
+</body></html>

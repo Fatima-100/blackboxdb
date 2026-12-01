@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block body %}
-<div class="d-flex justify-content-between mb-3"><h3>Incidents</h3>{% if can_edit %}<a class="btn btn-primary" href="/incident/new">Add incident</a>{% endif %}</div>
+<div class="d-flex justify-content-between mb-3"><h3>Incidents</h3>{% if can_edit %}<a class="btn btn-primary" href="/incident/new/1?new=1">Add incident</a>{% endif %}</div>
 <form class="row g-2 mb-3">
   <div class="col-md-3"><select name="airline" class="form-select"><option value="">All airlines</option>
     {% for a in airlines %}<option value="{{a.airline_id}}" {{'selected' if f.airline|string==a.airline_id|string}}>{{a.name}}</option>{% endfor %}</select></div>

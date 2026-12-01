@@ -61,4 +61,19 @@
     <p class="text-muted mb-0">No similar incidents.</p>
   {% endif %}
 </div>
+
+{# ---- A15: Incident Chat panel ---- #}
+<div class="card p-3 mt-4" id="chat">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h6 class="mb-0">Incident Chat</h6>
+    <a href="/chat" class="small text-decoration-none">Open Chat Inbox &rarr;</a>
+  </div>
+  <div id="incident-chat-panel">
+    <div class="text-muted small py-2">Loading chat...</div>
+  </div>
+</div>
+<script src="/static/chat.js"></script>
+<script>
+  BlackBoxChat.create(document.getElementById('incident-chat-panel')).initIncident({{ inc.incident_id }});
+</script>
 {% endblock %}
