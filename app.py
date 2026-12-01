@@ -107,14 +107,21 @@ def incident_detail(iid):
     if session["role"] == "Airline" and inc["airline_id"] != session["airline_id"]:
         flash("You can only open incidents that involve your own airline", "danger")
         return redirect(url_for("incidents"))
+    has_b = query("""SELECT OBJECT_ID(N'dbo.Investigation', N'U') AS inv_id,
+                            OBJECT_ID(N'dbo.Investigator', N'U') AS ppl_id,
+                            OBJECT_ID(N'dbo.Safety_Recommendation', N'U') AS rec_id""", one=True)
     return render_template("incident_detail.html", inc=inc,
-        investigators=query("SELECT * FROM Investigator ORDER BY name"),
+        investigators=query("SELECT * FROM Investigator ORDER BY name") if has_b["ppl_id"] else [],
         airlines=query("SELECT * FROM Airline ORDER BY name"),
-        causes=query("SELECT c.cause_name AS name, c.category, ic.is_primary FROM Incident_Cause ic JOIN Cause c ON c.cause_id=ic.cause_id WHERE incident_id=?", (iid,)),
+        causes=query("""SELECT c.cause_name AS name, cc.category_name AS category, ic.is_primary
+                          FROM Incident_Cause ic
+                          JOIN Cause c ON c.cause_id=ic.cause_id
+                          JOIN Cause_Category cc ON cc.category_id=c.category_id
+                         WHERE ic.incident_id=?""", (iid,)),
         weather=query("SELECT * FROM Weather_Condition WHERE incident_id=?", (iid,), one=True),
         crew=query("SELECT cm.name AS full_name, ic.role_on_flight, ic.injury_status FROM Incident_Crew ic JOIN Crew_Member cm ON cm.crew_id=ic.crew_id WHERE incident_id=?", (iid,)),
-        inv=query("SELECT inv.*, i.name AS full_name FROM Investigation inv JOIN Investigator i ON i.investigator_id=inv.lead_investigator_id WHERE inv.incident_id=?", (iid,), one=True),
-        recs=query("SELECT r.*, al.name airline FROM Safety_Recommendation r JOIN Airline al ON al.airline_id=r.airline_id WHERE r.incident_id=?", (iid,)),
+        inv=query("SELECT inv.*, i.name AS full_name FROM Investigation inv JOIN Investigator i ON i.investigator_id=inv.lead_investigator_id WHERE inv.incident_id=?", (iid,), one=True) if (has_b["inv_id"] and has_b["ppl_id"]) else None,
+        recs=query("SELECT r.*, al.name airline FROM Safety_Recommendation r JOIN Airline al ON al.airline_id=r.airline_id WHERE r.incident_id=?", (iid,)) if has_b["rec_id"] else [],
         similar=query("SELECT * FROM dbo.fn_SimilarIncidents(?, 5)", (iid,)))
 
 def form_data():
@@ -321,5 +328,7 @@ import map_routes
 map_routes.register(app, PERMS)
 import a13_routes
 a13_routes.register(app, PERMS)
+import chat_routes
+chat_routes.register(app, PERMS)
 if __name__ == "__main__":
     app.run(debug=True)

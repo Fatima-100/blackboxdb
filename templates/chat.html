@@ -1,0 +1,109 @@
+{% extends "base.html" %}{% block body %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h3 class="mb-0">Incident Chat</h3>
+    <small class="text-muted">Private incident threads &middot; You only see conversations you joined (Airline users see own airline only)</small>
+  </div>
+</div>
+
+{% if not db_ready %}
+<div class="alert alert-warning">
+  Chat tables are not installed yet. Run <code>objects_a_A15_chat.sql</code> in SSMS, then reload this page.
+</div>
+{% else %}
+<div class="row g-3">
+  {# ---- Left column: joined conversations + quick start ---- #}
+  <div class="col-lg-4">
+    <div class="card p-3 mb-3">
+      <h6 class="mb-2">Start or open incident chat</h6>
+      <div class="input-group input-group-sm">
+        <select id="new-chat-inc" class="form-select">
+          <option value="">Select an incident...</option>
+          {% for inc in recent_incidents %}
+            <option value="{{ inc.incident_id }}">#{{ inc.incident_id }} &middot; {{ inc.incident_date }} &middot; {{ inc.severity }} ({{ inc.airline }})</option>
+          {% endfor %}
+        </select>
+        <button type="button" id="btn-open-inc-chat" class="btn btn-primary">Open</button>
+      </div>
+    </div>
+
+    <div class="card p-0 overflow-hidden">
+      <div class="card-header bg-white fw-semibold py-2">My Conversations ({{ conversations|length }})</div>
+      <div class="list-group list-group-flush" id="conv-list" style="max-height:470px;overflow-y:auto">
+        {% for c in conversations %}
+          <button type="button"
+                  class="list-group-item list-group-item-action text-start conv-item {{ 'active' if c.conversation_id == selected_cid }}"
+                  data-cid="{{ c.conversation_id }}">
+            <div class="d-flex justify-content-between align-items-center">
+              <strong class="text-truncate" style="max-width:75%">{{ c.title }}</strong>
+              <span class="badge bg-danger conv-unread" data-cid="{{ c.conversation_id }}" style="{{ '' if c.unread_count > 0 else 'display:none' }}">{{ c.unread_count }}</span>
+            </div>
+            <div class="small {{ 'text-white-50' if c.conversation_id == selected_cid else 'text-muted' }} text-truncate mt-1">
+              {% if c.is_closed %}<span class="badge bg-secondary me-1">Closed</span>{% endif %}
+              {{ c.latest_body or 'No messages yet' }}
+            </div>
+          </button>
+        {% else %}
+          <div class="p-3 text-muted small">You haven't joined any conversations yet. Pick an incident above to start one.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  {# ---- Right column: active thread ---- #}
+  <div class="col-lg-8">
+    <div class="card p-3">
+      <div id="chat-workspace">
+        <div class="text-muted text-center py-5">Select a conversation on the left or start one from an incident.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/chat.js"></script>
+<script>
+(function () {
+  var root = document.getElementById('chat-workspace');
+  var ctrl = BlackBoxChat.create(root, {
+    onRead: function (cid) {
+      var b = document.querySelector('.conv-unread[data-cid="' + cid + '"]');
+      if (b) { b.textContent = '0'; b.style.display = 'none'; }
+    }
+  });
+
+  function selectItem(cid) {
+    document.querySelectorAll('.conv-item').forEach(function (el) {
+      el.classList.toggle('active', Number(el.dataset.cid) === Number(cid));
+    });
+    ctrl.openConversation(cid);
+  }
+
+  document.querySelectorAll('.conv-item').forEach(function (btn) {
+    btn.onclick = function () { selectItem(Number(btn.dataset.cid)); };
+  });
+
+  var openBtn = document.getElementById('btn-open-inc-chat');
+  if (openBtn) {
+    openBtn.onclick = function () {
+      var iid = document.getElementById('new-chat-inc').value;
+      if (!iid) return;
+      fetch('/api/chat/incident/' + iid + '/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d.conversation_id) window.location = '/chat?cid=' + d.conversation_id;
+          else if (d.error) alert(d.error);
+        });
+    };
+  }
+
+  {% if selected_cid %}
+  selectItem({{ selected_cid }});
+  {% endif %}
+})();
+</script>
+{% endif %}
+{% endblock %}
