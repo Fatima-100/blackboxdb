@@ -8,6 +8,15 @@
 </div>
 <p class="text-muted">{{inc.incident_date}} · {{inc.airline}} · {{inc.model}} ({{inc.registration}}) · {{inc.location}} · {{inc.phase_of_flight}} · {{inc.severity}} · {{inc.fatalities}} fatalities{% if inc.recorded_by %} · recorded by {{inc.recorded_by}}{% endif %}</p>
 <p>{{inc.description}}</p>
+{# ---- B12: summary card, loaded as a fragment ---- #}
+<div id="summary-slot" data-url="/incident/{{inc.incident_id}}/summary"></div>
+<script>
+  (function () {
+    var slot = document.getElementById('summary-slot');
+    fetch(slot.dataset.url).then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (h) { slot.innerHTML = h; if (location.hash === '#summary') { var e = document.getElementById('summary'); if (e) e.scrollIntoView(); } });
+  })();
+</script>
 <div class="row g-3">
  <div class="col-md-6"><div class="card p-3"><h6>Causes</h6><ul class="mb-0">{% for c in causes %}
    <li>{{c.name}} <small class="text-muted">({{c.category}})</small> {% if c.is_primary %}<span class="badge bg-danger">primary</span>{% endif %}</li>{% endfor %}</ul></div></div>
