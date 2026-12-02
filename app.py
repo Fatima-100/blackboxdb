@@ -340,6 +340,8 @@ import home_routes
 home_routes.register(app, PERMS)
 import notification_routes
 notification_routes.register(app, PERMS)
+import timeline_routes
+timeline_routes.register(app, PERMS)
 
 if __name__ == "__main__":
     app.run(debug=True)
