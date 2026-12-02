@@ -215,7 +215,7 @@ def register(app, PERMS):
     # ---------------------------------------------------------------- account page
     def me():
         return query("""SELECT user_id, username, full_name, role, password_hash, last_login, password_changed_at,
-                               two_factor_enabled FROM Users WHERE user_id = ?""", (session["user_id"],), one=True)
+                               two_factor_enabled, email FROM Users WHERE user_id = ?""", (session["user_id"],), one=True)
 
     @app.route("/account")
     def account():

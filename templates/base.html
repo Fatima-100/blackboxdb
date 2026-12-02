@@ -133,6 +133,20 @@
       </div>
       <div class="d-flex align-items-center gap-2">
         <a href="/search" class="btn btn-sm btn-outline-secondary">Quick Search</a>
+        <div class="position-relative" id="bell-wrap">
+          <button type="button" id="bell-btn" class="btn btn-sm btn-outline-dark position-relative" aria-label="Notifications" aria-expanded="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span id="bell-badge" class="badge rounded-pill bg-danger ms-1" style="display:none">0</span>
+          </button>
+          <div id="bell-panel" class="card shadow" style="display:none;position:absolute;right:0;top:110%;width:340px;max-width:92vw;z-index:1050">
+            <div class="d-flex align-items-center px-3 py-2 border-bottom">
+              <b>Notifications</b>
+              <form method="post" action="/notifications/read-all" class="ms-auto"><button class="btn btn-sm btn-link p-0">Mark all read</button></form>
+            </div>
+            <div id="bell-list" style="max-height:340px;overflow:auto"><div class="p-3 text-muted small">Loading...</div></div>
+            <a href="/notifications" class="d-block text-center small py-2 border-top">See all notifications</a>
+          </div>
+        </div>
         <a href="/chat" class="btn btn-sm btn-outline-dark position-relative">
           Incident Chat
           <span id="top-chat-badge" class="badge rounded-pill bg-danger ms-1" style="display:none">0</span>
@@ -167,6 +181,43 @@
   }
   pollUnread();
   setInterval(pollUnread, 30000);
+})();
+</script>
+<script>
+(function(){
+  var btn=document.getElementById('bell-btn'), panel=document.getElementById('bell-panel'),
+      badge=document.getElementById('bell-badge'), list=document.getElementById('bell-list');
+  if(!btn) return;
+  function ago(iso){
+    if(!iso) return '';
+    var s=Math.max(0,(Date.now()-new Date(iso).getTime())/1000);
+    if(s<60) return 'just now'; if(s<3600) return Math.floor(s/60)+' min ago';
+    if(s<86400) return Math.floor(s/3600)+' h ago'; return Math.floor(s/86400)+' d ago';
+  }
+  function draw(d){
+    var n=d.unread||0;
+    badge.textContent=n>99?'99+':n; badge.style.display=n>0?'':'none';
+    list.textContent='';
+    if(!d.items.length){ var e=document.createElement('div'); e.className='p-3 text-muted small'; e.textContent='No notifications yet.'; list.appendChild(e); return; }
+    d.items.forEach(function(it){
+      var a=document.createElement('a'); a.href='/notifications/'+it.id+'/go';
+      a.className='d-block px-3 py-2 border-bottom text-decoration-none text-dark'+(it.is_read?' text-muted':'');
+      var t=document.createElement('div'); t.className=it.is_read?'small':'small fw-bold'; t.textContent=it.title; a.appendChild(t);
+      var w=document.createElement('div'); w.className='small text-muted'; w.textContent=ago(it.created_at); a.appendChild(w);
+      list.appendChild(a);
+    });
+  }
+  function load(){
+    if(document.hidden) return;
+    fetch('/api/notifications').then(function(r){return r.json();}).then(draw).catch(function(){});
+  }
+  btn.addEventListener('click',function(e){
+    e.stopPropagation();
+    var open=panel.style.display==='none'; panel.style.display=open?'block':'none'; btn.setAttribute('aria-expanded',open);
+    if(open) load();
+  });
+  document.addEventListener('click',function(e){ if(!panel.contains(e.target)) panel.style.display='none'; });
+  load(); setInterval(load,30000);
 })();
 </script>
 </body>

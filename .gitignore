@@ -26,3 +26,4 @@ Thumbs.db
 uploads/*
 !uploads/.gitkeep
 !uploads/sample_*
+outbox/

@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% block body %}
+<div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+  <h3 class="mb-0">Notifications</h3>
+  <span class="badge bg-danger">{{ unread }} unread</span>
+  <div class="btn-group btn-group-sm ms-3">
+    <a class="btn btn-outline-dark {{ 'active' if show == 'all' }}" href="/notifications">All</a>
+    <a class="btn btn-outline-dark {{ 'active' if show == 'unread' }}" href="/notifications?show=unread">Unread</a>
+  </div>
+  {% if unread %}<form method="post" action="/notifications/read-all" class="ms-auto"><button class="btn btn-sm btn-dark">Mark all as read</button></form>{% endif %}
+</div>
+<div class="card">
+ <ul class="list-group list-group-flush">
+ {% for n in rows %}
+  {% set lab = labels.get(n.type, ('Info', 'secondary')) %}
+  <li class="list-group-item d-flex gap-3 align-items-start {{ 'bg-light' if n.is_read else '' }}">
+   <span class="badge bg-{{ lab[1] }} mt-1" style="min-width:90px">{{ lab[0] }}</span>
+   <div class="flex-grow-1">
+    <a class="{{ 'fw-normal text-muted' if n.is_read else 'fw-bold' }} text-decoration-none" href="/notifications/{{ n.notification_id }}/go">{{ n.title }}</a>
+    {% if n.body %}<div class="small text-muted">{{ n.body }}</div>{% endif %}
+    <div class="small text-muted">{{ n.created_at }}</div>
+   </div>
+   <form method="post" action="/notifications/{{ n.notification_id }}/read">
+     {% if n.is_read %}<input type="hidden" name="unread" value="1"><button class="btn btn-sm btn-link text-muted">Mark unread</button>
+     {% else %}<button class="btn btn-sm btn-link">Mark read</button>{% endif %}
+   </form>
+  </li>
+ {% else %}
+  <li class="list-group-item text-muted">{{ 'Nothing unread.' if show == 'unread' else 'No notifications yet.' }}</li>
+ {% endfor %}
+ </ul>
+</div>
+{% if pages > 1 %}
+<nav class="mt-3 d-flex gap-2 align-items-center">
+  {% if page > 1 %}<a class="btn btn-sm btn-outline-dark" href="?show={{ show }}&page={{ page - 1 }}">&larr; Newer</a>{% endif %}
+  <span class="small text-muted">Page {{ page }} of {{ pages }} ({{ total }} total)</span>
+  {% if page < pages %}<a class="btn btn-sm btn-outline-dark" href="?show={{ show }}&page={{ page + 1 }}">Older &rarr;</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

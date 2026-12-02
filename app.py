@@ -338,6 +338,8 @@ import security_routes
 security_routes.register(app, PERMS)
 import home_routes
 home_routes.register(app, PERMS)
+import notification_routes
+notification_routes.register(app, PERMS)
 
 if __name__ == "__main__":
     app.run(debug=True)
