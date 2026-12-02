@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block body %}
+<h3>Database security</h3>
+<p class="text-muted">What the database itself enforces, whatever the web app does.</p>
+{% for m in problems %}<div class="alert alert-warning py-2 small">Could not load: {{ m }}</div>{% endfor %}
+<div class="row g-3">
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Row-level security</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>Policy</th><th>Table</th><th>Rule</th><th>State</th></tr></thead>
+  {% for r in rls %}<tr><td>{{ r.policy }}</td><td>{{ r.table_name }}</td><td>{{ r.kind }}</td>
+   <td>{% if r.is_enabled %}<span class="badge bg-success">ON</span>{% else %}<span class="badge bg-danger">OFF</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No policy yet. Run objects_b15_rls.sql.</td></tr>{% endfor %}</table>
+  <div class="small text-muted mt-2">An Airline sign-in only ever sees its own airline's recommendations, even if a page forgets to filter.</div></div></div>
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Database roles</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>Role</th><th>Demo members</th></tr></thead>
+  {% for r in roles %}<tr><td>{{ r.role }}</td><td>{{ r.members }}</td></tr>
+  {% else %}<tr><td colspan="2" class="text-muted">No roles yet. Run objects_b15.sql.</td></tr>{% endfor %}</table></div></div>
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Masked columns</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>Table</th><th>Column</th><th>Mask</th></tr></thead>
+  {% for r in masks %}<tr><td>{{ r.table_name }}</td><td>{{ r.column_name }}</td><td><code>{{ r.masking_function }}</code></td></tr>
+  {% else %}<tr><td colspan="3" class="text-muted">None yet.</td></tr>{% endfor %}</table>
+  <div class="small text-muted mt-2">People without the UNMASK permission see xxxx. It hides data from view; it is not encryption.</div></div></div>
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Backups <span class="badge bg-secondary">{{ recovery }} recovery</span></h6>
+  <form method="post" action="/admin/db-security/backup" class="d-flex gap-2 mb-3">
+   <select name="kind" class="form-select form-select-sm" style="max-width:11em"><option value="FULL">Full</option><option value="DIFF">Differential</option>
+     <option value="LOG" {{ '' if recovery == 'FULL' else 'disabled' }}>Log (needs FULL recovery)</option></select>
+   <button class="btn btn-sm btn-dark">Back up now</button></form>
+  <table class="table table-sm mb-0"><thead><tr><th>When</th><th>Type</th><th>MB</th><th>File</th></tr></thead>
+  {% for b in backups %}<tr><td>{{ b.backup_finish_date }}</td><td>{{ b.kind }}</td><td>{{ b.mb }}</td><td class="small" style="word-break:break-all">{{ b.file_name }}</td></tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No backups recorded.</td></tr>{% endfor %}</table></div></div>
+</div>
+{% endblock %}

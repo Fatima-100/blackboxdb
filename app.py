@@ -334,6 +334,8 @@ import a13_routes
 a13_routes.register(app, PERMS)
 import chat_routes
 chat_routes.register(app, PERMS)
+import db_security
+db_security.install()
 import security_routes
 security_routes.register(app, PERMS)
 import home_routes
@@ -342,6 +344,8 @@ import notification_routes
 notification_routes.register(app, PERMS)
 import summary_routes
 summary_routes.register(app, PERMS)
+import db_security_routes
+db_security_routes.register(app, PERMS)
 import timeline_routes
 timeline_routes.register(app, PERMS)
 
