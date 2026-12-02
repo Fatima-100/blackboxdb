@@ -60,6 +60,14 @@
  </div></div>
 
  <div class="col-12"><div class="card p-3">
+  <h6>Alert emails</h6>
+  <p class="small text-muted mb-2">Unread notifications can be emailed to you as one digest. Leave the box empty to turn emails off. The in-app bell always works.</p>
+  <form method="post" action="/account/email" class="row g-2">
+   <div class="col-md-5"><input type="email" name="email" class="form-control" value="{{ u.email or '' }}" placeholder="you@example.com" maxlength="120"></div>
+   <div class="col-md-2"><button class="btn btn-primary">Save</button></div>
+  </form></div></div>
+
+ <div class="col-12"><div class="card p-3">
   <h6>My recent sign-in attempts</h6>
   <table class="table table-sm mb-0"><thead><tr><th>When</th><th>Result</th><th>IP</th></tr></thead>
    {% for r in recent %}<tr><td>{{ r.attempted_at }}</td><td>{% if r.success %}<span class="text-success">success</span>{% else %}<span class="text-danger">failed</span>{% endif %}</td><td>{{ r.ip_address or '-' }}</td></tr>
