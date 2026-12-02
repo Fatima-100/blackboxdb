@@ -1,6 +1,11 @@
 {% extends "base.html" %}{% block body %}
-<div class="d-flex justify-content-between"><h3>Incident #{{inc.incident_id}} <span class="badge bg-secondary">{{inc.status}}</span></h3>
-{% if can_edit %}<a class="btn btn-outline-primary" href="/incident/{{inc.incident_id}}/edit">Edit</a>{% endif %}</div>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <h3>Incident #{{inc.incident_id}} <span class="badge bg-secondary">{{inc.status}}</span></h3>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-dark btn-sm" href="/incident/{{inc.incident_id}}/timeline">View Timeline</a>
+    {% if can_edit %}<a class="btn btn-outline-primary btn-sm" href="/incident/{{inc.incident_id}}/edit">Edit</a>{% endif %}
+  </div>
+</div>
 <p class="text-muted">{{inc.incident_date}} · {{inc.airline}} · {{inc.model}} ({{inc.registration}}) · {{inc.location}} · {{inc.phase_of_flight}} · {{inc.severity}} · {{inc.fatalities}} fatalities{% if inc.recorded_by %} · recorded by {{inc.recorded_by}}{% endif %}</p>
 <p>{{inc.description}}</p>
 {# ---- B12: summary card, loaded as a fragment ---- #}
