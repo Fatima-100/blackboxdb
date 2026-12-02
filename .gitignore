@@ -21,6 +21,7 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+~$*.docx
 
 # Uploaded evidence files (keep the folder and the 5 small sample files only)
 uploads/*

@@ -1,18 +1,29 @@
-import re, time, threading, pyodbc
+import os, re, time, threading, pyodbc
 from flask import g, has_request_context, session
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 pyodbc.pooling = True
 _CACHE = {}
 _CACHE_LOCK = threading.Lock()
 
-# >>> EDIT THIS: use the server name shown in the SSMS "Connect to Server" dialog <<<
-SERVER = r"DESKTOP-CA4FEDA\SQLEXPRESS"
-DRIVER = "ODBC Driver 18 for SQL Server"     # use "ODBC Driver 17 for SQL Server" if that is what you installed
+# Loaded from .env when present; falls back to local SQLEXPRESS defaults.
+SERVER = os.environ.get("DB_SERVER", r"DESKTOP-CA4FEDA\SQLEXPRESS")
+DATABASE = os.environ.get("DB_NAME", "blackboxdb")
+DRIVER = os.environ.get("DB_DRIVER", "ODBC Driver 18 for SQL Server")
+_TRUSTED = os.environ.get("DB_TRUSTED_CONNECTION", "yes").strip().lower() in ("1", "true", "yes")
 
-CONN_STR = (f"DRIVER={{{DRIVER}}};SERVER={SERVER};DATABASE=blackboxdb;"
-            "Trusted_Connection=yes;TrustServerCertificate=yes")
-# SQL login instead? Replace the line above with:
-# CONN_STR = f"DRIVER={{{DRIVER}}};SERVER={SERVER};DATABASE=blackboxdb;UID=sa;PWD=yourpassword;TrustServerCertificate=yes"
+if _TRUSTED:
+    CONN_STR = (f"DRIVER={{{DRIVER}}};SERVER={SERVER};DATABASE={DATABASE};"
+                "Trusted_Connection=yes;TrustServerCertificate=yes")
+else:
+    _UID = os.environ.get("DB_USER", "sa")
+    _PWD = os.environ.get("DB_PASSWORD", "")
+    CONN_STR = (f"DRIVER={{{DRIVER}}};SERVER={SERVER};DATABASE={DATABASE};"
+                f"UID={_UID};PWD={_PWD};TrustServerCertificate=yes")
 
 
 def _set_context(c):
