@@ -1,13 +1,15 @@
 from markupsafe import Markup
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from werkzeug.security import check_password_hash, generate_password_hash
+import os
 import pyodbc
 import datetime as dt
 from db import query, cached_query, clear_cache, execute, clean, conn, close_db
 from reports_sql import REPORTS
+import security
 
 app = Flask(__name__)
-app.secret_key = "blackboxdb-dev"
+app.secret_key = os.environ.get("BB_SECRET_KEY", "blackboxdb-dev")   # set BB_SECRET_KEY for real use
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
 app.teardown_appcontext(close_db)
 
@@ -28,7 +30,7 @@ def home_url():
 @app.before_request
 def guard():
     ep = request.endpoint
-    if ep in (None, "static", "login"):
+    if ep in (None, "static", "login", "login_2fa", "logout"):
         return None
     if "user_id" not in session:
         return redirect(url_for("login", next=request.path))
@@ -43,25 +45,7 @@ def inject_user():
     return dict(role=r, full_name=session.get("full_name"), airline_name=session.get("airline_name"),
                 can_edit=r in EDITORS, can_close=r in ("Admin", "Officer", "Airline"))
 
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if request.method == "POST":
-        u = query("""SELECT u.*, al.name AS airline_name FROM Users u
-                     LEFT JOIN Airline al ON al.airline_id = u.airline_id WHERE u.username = ?""",
-                  (request.form["username"].strip(),), one=True)
-        if u and check_password_hash(u["password_hash"], request.form["password"]):
-            session.clear()
-            session.update(user_id=u["user_id"], username=u["username"], full_name=u["full_name"],
-                           role=u["role"], airline_id=u["airline_id"], airline_name=u["airline_name"])
-            nxt = request.args.get("next", "")
-            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else home_url())
-        flash("Wrong username or password", "danger")
-    return render_template("login.html")
-
-@app.route("/logout")
-def logout():
-    session.clear()
-    return redirect(url_for("login"))
+# /login, /login/2fa and /logout now live in security_routes.py (B9)
 
 
 def run(fn, ok_msg, *args):
@@ -328,10 +312,11 @@ def admin_user():
     airline = f.get("airline_id") or None
     if f["role"] != "Airline":
         airline = None
-    if len(f["password"]) < 6:
-        flash("Password must be at least 6 characters", "danger")
+    problems = security.check_password(f["password"], f["username"].strip(), f["full_name"].strip())
+    if problems:
+        flash(security.password_message(problems), "danger")
     else:
-        run(lambda: execute("INSERT INTO Users(username,full_name,password_hash,role,airline_id) VALUES(?,?,?,?,?)",
+        run(lambda: execute("EXEC dbo.sp_CreateUser ?, ?, ?, ?, ?",
             (f["username"].strip(), f["full_name"].strip(), generate_password_hash(f["password"], method="pbkdf2:sha256"),
              f["role"], airline)), "User created")
     return redirect(url_for("admin"))
@@ -349,5 +334,8 @@ import a13_routes
 a13_routes.register(app, PERMS)
 import chat_routes
 chat_routes.register(app, PERMS)
+import security_routes
+security_routes.register(app, PERMS)
+
 if __name__ == "__main__":
     app.run(debug=True)

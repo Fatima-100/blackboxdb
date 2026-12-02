@@ -81,7 +81,22 @@
         <label class="form-label small fw-semibold text-secondary">Password</label>
         <input type="password" name="password" class="form-control" placeholder="Enter your password" required>
       </div>
-      <button class="btn btn-login w-100">Sign in</button>
+      <button class="btn btn-login w-100" id="go" {% if locked_seconds %}disabled{% endif %}>Sign in</button>
+      {% if locked_seconds %}
+      <div class="text-center small text-danger mt-2">Locked. You can try again in <b id="cd"></b></div>
+      <script>
+        (function () {
+          var left = {{ locked_seconds|int }}, cd = document.getElementById('cd'), go = document.getElementById('go');
+          function tick() {
+            var m = Math.floor(left / 60), s = left % 60;
+            cd.textContent = m + ':' + (s < 10 ? '0' : '') + s;
+            if (left <= 0) { go.disabled = false; cd.parentNode.style.display = 'none'; return; }
+            left -= 1; setTimeout(tick, 1000);
+          }
+          tick();
+        })();
+      </script>
+      {% endif %}
     </form>
 
     <div class="text-center text-muted mt-3" style="font-size:.76rem">
