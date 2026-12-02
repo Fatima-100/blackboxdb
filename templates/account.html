@@ -1,0 +1,68 @@
+{% extends "base.html" %}{% block body %}
+<h3>My account</h3>
+<div class="row g-3">
+ <div class="col-lg-6"><div class="card p-3 h-100">
+  <h6>Profile</h6>
+  <table class="table table-sm mb-0">
+   <tr><th style="width:40%">Username</th><td>{{ u.username }}</td></tr>
+   <tr><th>Name</th><td>{{ u.full_name }}</td></tr>
+   <tr><th>Role</th><td>{{ u.role }}</td></tr>
+   <tr><th>Last sign-in</th><td>{{ u.last_login or '-' }}</td></tr>
+   <tr><th>Password changed</th><td>{{ u.password_changed_at or '-' }}</td></tr>
+   <tr><th>Two-factor</th><td>{% if u.two_factor_enabled %}<span class="badge bg-success">ON</span>{% else %}<span class="badge bg-secondary">OFF</span>{% endif %}</td></tr>
+  </table></div></div>
+
+ <div class="col-lg-6"><div class="card p-3 h-100">
+  <h6>Change password</h6>
+  <form method="post" action="/account/password" class="row g-2">
+   <div class="col-12"><input type="password" name="current" class="form-control" placeholder="Current password" required autocomplete="current-password"></div>
+   <div class="col-12"><input type="password" name="new" class="form-control" placeholder="New password" required autocomplete="new-password"></div>
+   <div class="col-12"><input type="password" name="confirm" class="form-control" placeholder="Repeat new password" required autocomplete="new-password"></div>
+   <div class="col-12 small text-muted">At least {{ rules }} characters with an uppercase letter, a lowercase letter, a digit and a symbol. It must not contain your username or name.</div>
+   <div class="col-12"><button class="btn btn-primary">Change password</button></div>
+  </form></div></div>
+
+ <div class="col-12" id="twofa"><div class="card p-3">
+  <h6>Two-factor sign-in (authenticator app)</h6>
+  {% if u.two_factor_enabled %}
+   <p class="mb-2">Sign-in asks for a 6-digit code after your password.</p>
+   <form method="post" action="/account/2fa/disable" class="row g-2">
+    <div class="col-md-4"><input type="password" name="current" class="form-control" placeholder="Current password" required></div>
+    <div class="col-md-3"><button class="btn btn-outline-danger">Turn off two-factor</button></div>
+   </form>
+  {% elif setup %}
+   <p class="mb-2">1. In Google Authenticator, Microsoft Authenticator or Authy choose <b>Add account &rarr; Enter a setup key</b> (or scan the code).<br>
+      2. Type the 6-digit code it shows to finish.</p>
+   <div class="d-flex flex-wrap gap-4 align-items-start">
+    <div id="qr" style="min-width:160px"></div>
+    <div>
+     <div class="small text-muted">Setup key</div>
+     <div class="fs-5 fw-bold font-monospace" style="word-break:break-all">{{ setup }}</div>
+     <form method="post" action="/account/2fa/confirm" class="d-flex gap-2 mt-3" autocomplete="off">
+      <input name="code" class="form-control" style="width:9em" inputmode="numeric" maxlength="7" placeholder="6-digit code" required>
+      <button class="btn btn-primary">Turn on</button>
+     </form>
+    </div>
+   </div>
+   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+   <script>
+    (function () {
+      if (!window.QRCode) return;                       // offline: the setup key above still works
+      var uri = "otpauth://totp/BlackBoxDB:{{ u.username|urlencode }}?secret={{ setup }}&issuer=BlackBoxDB";
+      var cv = document.createElement('canvas'); document.getElementById('qr').appendChild(cv);
+      QRCode.toCanvas(cv, uri, { width: 160 });
+    })();
+   </script>
+  {% else %}
+   <p class="mb-2">Add a second step to sign-in. Even if someone learns your password they cannot get in without your phone.</p>
+   <form method="post" action="/account/2fa/start"><button class="btn btn-outline-primary">Set up two-factor</button></form>
+  {% endif %}
+ </div></div>
+
+ <div class="col-12"><div class="card p-3">
+  <h6>My recent sign-in attempts</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>When</th><th>Result</th><th>IP</th></tr></thead>
+   {% for r in recent %}<tr><td>{{ r.attempted_at }}</td><td>{% if r.success %}<span class="text-success">success</span>{% else %}<span class="text-danger">failed</span>{% endif %}</td><td>{{ r.ip_address or '-' }}</td></tr>
+   {% else %}<tr><td colspan="3" class="text-muted">No attempts recorded.</td></tr>{% endfor %}
+  </table></div></div>
+</div>{% endblock %}
