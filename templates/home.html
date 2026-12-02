@@ -1,0 +1,93 @@
+{% extends "base.html" %}{% block body %}
+<h3 class="mb-1">Welcome, {{ full_name }}</h3>
+<p class="text-muted">{{ role }}{% if airline_name %} &middot; {{ airline_name }}{% endif %} home</p>
+
+{% for m in problems %}<div class="alert alert-warning py-2 small">Could not load: {{ m }}</div>{% endfor %}
+
+{# ======================= ADMIN ======================= #}
+{% if role == 'Admin' %}
+<section class="strip mb-4">
+  <div><div class="num">{{ kpi.active_users }}</div><div class="lbl">active users</div></div>
+  <div><div class="num">{{ kpi.incidents }}</div><div class="lbl">incidents on record</div></div>
+  <a class="alert-cell" href="/admin/security"><div class="num">{{ kpi.locked_users }}</div><div class="lbl">locked accounts. Open security.</div></a>
+  <a class="alert-cell" href="/admin/security"><div class="num">{{ kpi.failed_24h }}</div><div class="lbl">failed sign-ins, last 24 h</div></a>
+</section>
+{% if kpi.admins_without_2fa %}<div class="alert alert-warning">{{ kpi.admins_without_2fa }} admin account(s) have no two-factor sign-in. <a href="/account#twofa">Set yours up</a>.</div>{% endif %}
+<div class="row g-3">
+ <div class="col-lg-7"><div class="card p-3 h-100"><h6>Latest changes</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>When</th><th>Table</th><th>Row</th><th>Action</th><th>Column</th><th>By</th></tr></thead>
+  {% for a in audit %}<tr><td>{{ a.changed_at }}</td><td>{{ a.table_name }}</td><td>{{ a.record_id }}</td><td>{{ a.action_type }}</td><td>{{ a.column_name or '-' }}</td><td>{{ a.changed_by or '-' }}</td></tr>
+  {% else %}<tr><td colspan="6" class="text-muted">No changes recorded.</td></tr>{% endfor %}</table>
+  <a href="/audit" class="small mt-2">Open full audit log</a></div></div>
+ <div class="col-lg-5"><div class="card p-3 h-100"><h6>Safety position</h6>
+  {% if officer %}<ul class="list-unstyled mb-3">
+   <li><b>{{ officer.overdue_recommendations }}</b> recommendations overdue</li>
+   <li><b>{{ officer.open_investigations }}</b> investigations open</li>
+   <li><b>{{ officer.uninvestigated_over_7d }}</b> incidents older than 7 days with no investigation</li></ul>{% endif %}
+  {% if notes %}<div class="small text-muted">Last CSV import: {{ notes.file_name }} by {{ notes.uploaded_by }}, {{ notes.total_rows }} rows, {{ notes.uploaded_at }}</div>{% endif %}
+  <div class="d-flex flex-wrap gap-2 mt-3"><a class="btn btn-sm btn-outline-dark" href="/admin">Manage users and data</a><a class="btn btn-sm btn-outline-dark" href="/import">Import CSV</a><a class="btn btn-sm btn-outline-dark" href="/">Analytics dashboard</a></div>
+ </div></div>
+</div>
+
+{# ======================= OFFICER ======================= #}
+{% elif role == 'Officer' %}
+{% if officer %}
+<section class="strip mb-4">
+  <div><div class="num">{{ officer.incidents_last_30d }}</div><div class="lbl">incidents, last 30 days</div></div>
+  <div><div class="num">{{ officer.open_investigations }}</div><div class="lbl">investigations open</div></div>
+  <div><div class="num">{{ officer.uninvestigated_over_7d }}</div><div class="lbl">older than 7 days, not investigated</div></div>
+  <a class="alert-cell" href="/recommendations"><div class="num">{{ officer.overdue_recommendations }}</div><div class="lbl">recommendations overdue. Open the tracker.</div></a>
+</section>
+<p class="text-muted">{{ officer.due_in_7d }} more fall due within 7 days.{% if officer.top_unresolved_airline %} Most open recommendations: <b>{{ officer.top_unresolved_airline }}</b>.{% endif %}</p>
+{% endif %}
+<div class="row g-3">
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Most overdue recommendations</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>#</th><th>Incident</th><th>Airline</th><th>Priority</th><th>Days over</th></tr></thead>
+  {% for r in overdue %}<tr class="table-danger"><td>{{ r.rec_id }}</td><td><a href="/incident/{{ r.incident_id }}">#{{ r.incident_id }}</a></td><td>{{ r.airline }}</td><td>{{ r.priority }}</td><td>{{ r.days_overdue }}</td></tr>
+  {% else %}<tr><td colspan="5" class="text-muted">Nothing overdue.</td></tr>{% endfor %}</table></div></div>
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Investigations running over a year</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>Incident</th><th>Airline</th><th>Severity</th><th>Lead</th><th>Days</th></tr></thead>
+  {% for r in longrun %}<tr><td><a href="/incident/{{ r.incident_id }}">#{{ r.incident_id }}</a></td><td>{{ r.airline }}</td><td>{{ r.severity }}</td><td>{{ r.lead_investigator }}</td><td>{{ r.days_running }}</td></tr>
+  {% else %}<tr><td colspan="5" class="text-muted">None.</td></tr>{% endfor %}</table></div></div>
+</div>
+
+{# ======================= INVESTIGATOR ======================= #}
+{% elif role == 'Investigator' %}
+{% if not linked %}
+<div class="alert alert-info">Your login is not linked to an investigator record yet, so there are no cases to show. Ask an Admin to link it.</div>
+{% else %}
+<section class="strip mb-4">
+  <div><div class="num">{{ cases|length }}</div><div class="lbl">my open cases</div></div>
+  <div><div class="num">{{ work.closed_cases if work else 0 }}</div><div class="lbl">cases I have closed</div></div>
+  <div><div class="num">{{ work.avg_investigation_days if work and work.avg_investigation_days is not none else '-' }}</div><div class="lbl">average days per case</div></div>
+  <a class="alert-cell" href="/recommendations"><div class="num">{{ total_overdue }}</div><div class="lbl">overdue recommendations on my cases</div></a>
+</section>
+{% if work and work.supervisor_name %}<p class="text-muted">Your supervisor: {{ work.supervisor_name }}</p>{% endif %}
+<div class="card p-3"><h6>My open cases</h6>
+ <table class="table table-sm align-middle mb-0"><thead><tr><th>Incident</th><th>Severity</th><th>Location</th><th>My role</th><th>Started</th><th>Days running</th><th>Overdue recs</th></tr></thead>
+ {% for c in cases %}<tr class="{{ 'table-danger' if c.overdue_recs }}"><td><a href="/incident/{{ c.incident_id }}">#{{ c.incident_id }}</a></td><td>{{ c.severity }}</td><td>{{ c.location }}</td><td>{{ c.team_role }}</td><td>{{ c.start_date }}</td><td>{{ c.days_running }}</td><td>{{ c.overdue_recs }}</td></tr>
+ {% else %}<tr><td colspan="7" class="text-muted">No open cases.</td></tr>{% endfor %}</table></div>
+{% endif %}
+
+{# ======================= AIRLINE ======================= #}
+{% else %}
+<section class="strip mb-4">
+  <div><div class="num">{{ incidents }}</div><div class="lbl">incidents involving my airline</div></div>
+  <div><div class="num">{{ fatalities }}</div><div class="lbl">fatalities</div></div>
+  <div><div class="num">{{ tot.open_recs if tot and tot.open_recs else 0 }}</div><div class="lbl">recommendations waiting for my response</div></div>
+  <a class="alert-cell" href="/recommendations"><div class="num">{{ tot.overdue if tot and tot.overdue else 0 }}</div><div class="lbl">past their due date. Respond now.</div></a>
+</section>
+<div class="row g-3">
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Respond next</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>#</th><th>Incident</th><th>Priority</th><th>Due</th><th></th></tr></thead>
+  {% for r in recs %}<tr class="{{ 'table-danger' if r.days_overdue }}"><td>{{ r.rec_id }}</td><td><a href="/incident/{{ r.incident_id }}">#{{ r.incident_id }}</a></td><td>{{ r.priority }}</td><td>{{ r.due_date }}</td><td>{% if r.days_overdue %}<span class="badge bg-danger">{{ r.days_overdue }} d overdue</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="text-muted">Nothing is waiting for you.</td></tr>{% endfor %}</table>
+  <a href="/recommendations" class="small mt-2">Open the recommendation tracker</a></div></div>
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>My incidents by year</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>Year</th><th>Severity</th><th>Incidents</th><th>Fatalities</th></tr></thead>
+  {% for y in years[:12] %}<tr><td>{{ y.incident_year }}</td><td>{{ y.severity }}</td><td>{{ y.incident_count }}</td><td>{{ y.fatalities }}</td></tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No incidents.</td></tr>{% endfor %}</table>
+  <div class="small text-muted mt-2">Read through a database view that only returns your airline's rows.</div></div></div>
+</div>
+{% endif %}
+{% endblock %}

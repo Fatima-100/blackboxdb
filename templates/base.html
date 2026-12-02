@@ -26,6 +26,10 @@
 
     <nav class="menu">
       <div class="nav-section">Operations</div>
+      <a class="nav-item {{ 'active' if request.endpoint=='home' }}" href="/home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
+        My Home
+      </a>
       {% if role != 'Airline' %}
       <a class="nav-item {{ 'active' if request.endpoint in ('dashboard','dashboard_a11') }}" href="/">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>

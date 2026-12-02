@@ -86,7 +86,7 @@ def call(sql, args=()):
 
 
 def home_for(role):
-    return url_for("recommendations") if role == "Airline" else url_for("dashboard")
+    return url_for("home")
 
 
 def finish_login(u):
