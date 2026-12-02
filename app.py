@@ -25,7 +25,7 @@ PERMS = {   # endpoint -> roles allowed (anything not listed is open to every lo
 }
 
 def home_url():
-    return url_for("recommendations") if session.get("role") == "Airline" else url_for("dashboard")
+    return url_for("home")
 
 @app.before_request
 def guard():
@@ -336,6 +336,8 @@ import chat_routes
 chat_routes.register(app, PERMS)
 import security_routes
 security_routes.register(app, PERMS)
+import home_routes
+home_routes.register(app, PERMS)
 
 if __name__ == "__main__":
     app.run(debug=True)
