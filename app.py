@@ -30,7 +30,7 @@ def home_url():
 @app.before_request
 def guard():
     ep = request.endpoint
-    if ep in (None, "static", "login", "login_2fa", "logout"):
+    if ep in (None, "static", "login", "login_2fa", "logout", "public_portal", "public_report_detail"):
         return None
     if "user_id" not in session:
         return redirect(url_for("login", next=request.path))
@@ -344,6 +344,14 @@ import summary_routes
 summary_routes.register(app, PERMS)
 import timeline_routes
 timeline_routes.register(app, PERMS)
+import intake_routes
+intake_routes.register(app, PERMS)
+import evidence_routes
+evidence_routes.register(app, PERMS)
+import icao_routes
+icao_routes.register(app, PERMS)
+import public_routes
+public_routes.register(app, PERMS)
 
 if __name__ == "__main__":
     app.run(debug=True)

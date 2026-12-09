@@ -1,0 +1,102 @@
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card shadow-sm">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>Registered Evidence Items ({{ evidence_items|length }})</b>
+        <span class="small text-muted">Annex 13 &sect;5.12 protected items hidden from foreign reps</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead class="table-light">
+            <tr><th>Code</th><th>Type</th><th>Description</th><th>Current Holder &amp; Location</th><th>SHA-256</th><th></th></tr>
+          </thead>
+          <tbody>
+          {% for it in evidence_items %}
+            <tr>
+              <td>
+                <b><code>{{ it.item_code }}</code></b>
+                {% if it.is_protected %}
+                  <span class="badge bg-danger d-block mt-1">Protected</span>
+                {% endif %}
+              </td>
+              <td><span class="badge bg-dark">{{ it.item_type }}</span></td>
+              <td>{{ it.description }}</td>
+              <td>
+                <div class="fw-semibold">{{ it.holder_org_short }}</div>
+                <div class="text-muted">{{ it.current_location }}</div>
+              </td>
+              <td>
+                {% if it.sha256_hex %}
+                  <code title="{{ it.sha256_hex }}">{{ it.sha256_hex[:12] }}&hellip;</code>
+                {% else %}-{% endif %}
+              </td>
+              <td class="text-end">
+                <a class="btn btn-sm btn-outline-primary" href="/case/{{ inv_id }}/evidence/{{ it.item_id }}">Custody &amp; Details</a>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-4">No evidence registered for this case yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    {% if can_edit_evidence %}
+    <div class="card shadow-sm">
+      <div class="card-header bg-dark text-white"><b>Register New Evidence Item</b></div>
+      <div class="card-body">
+        <form method="post" action="/case/{{ inv_id }}/evidence" enctype="multipart/form-data">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Item Type *</label>
+            <select class="form-select form-select-sm" name="item_type" required>
+              {% for t in item_types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Description *</label>
+            <textarea class="form-control form-control-sm" rows="2" name="description" required maxlength="500" placeholder="e.g. Honeywell SSFDR recovered from tail section"></textarea>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Initial Holding Organisation *</label>
+            <select class="form-select form-select-sm" name="holder_org_id" required>
+              {% for o in evidence_orgs %}
+                <option value="{{ o.org_id }}" {{ 'selected' if o.short_name == 'BASI' }}>[{{ o.org_type }}] {{ o.short_name }} &mdash; {{ o.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Storage Location *</label>
+            <input class="form-control form-control-sm" name="location" required maxlength="200" placeholder="e.g. BASI Secure Evidence Vault, Karachi">
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small">Collected By</label>
+              <input class="form-control form-control-sm" name="collected_by" value="{{ full_name or '' }}">
+            </div>
+            <div class="col-6">
+              <label class="form-label small">Tamper Seal #</label>
+              <input class="form-control form-control-sm" name="seal_no" placeholder="SEAL-001">
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Protection (Annex 13 &sect;5.12)</label>
+            <select class="form-select form-select-sm" name="is_protected">
+              <option value="">Auto (Protected for CVR &amp; Witness Statement)</option>
+              <option value="1">Protected (Team Only)</option>
+              <option value="0">Shareable (Non-protected)</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small">Attach File (optional, SHA-256 computed)</label>
+            <input class="form-control form-control-sm" type="file" name="evidence_file">
+          </div>
+          <button class="btn btn-primary btn-sm w-100" type="submit">Register Evidence &amp; Start Chain</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>

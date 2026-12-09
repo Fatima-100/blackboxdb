@@ -11,6 +11,7 @@
   <div><div class="num">{{ kpi.incidents }}</div><div class="lbl">incidents on record</div></div>
   <a class="alert-cell" href="/admin/security"><div class="num">{{ kpi.locked_users }}</div><div class="lbl">locked accounts. Open security.</div></a>
   <a class="alert-cell" href="/admin/security"><div class="num">{{ kpi.failed_24h }}</div><div class="lbl">failed sign-ins, last 24 h</div></a>
+  <a href="/public" class="text-decoration-none text-reset"><div class="num">{{ published_this_year or 0 }}</div><div class="lbl">published this year &rarr; public portal</div></a>
 </section>
 {% if kpi.admins_without_2fa %}<div class="alert alert-warning">{{ kpi.admins_without_2fa }} admin account(s) have no two-factor sign-in. <a href="/account#twofa">Set yours up</a>.</div>{% endif %}
 <div class="row g-3">
