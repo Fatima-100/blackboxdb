@@ -2,6 +2,7 @@
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
   <h3>Incident #{{inc.incident_id}} <span class="badge bg-secondary">{{inc.status}}</span></h3>
   <div class="d-flex gap-2">
+    {% if inv and inv.case_number and role != 'Airline' %}<a class="btn btn-primary btn-sm" href="/case/{{inv.investigation_id}}">Case {{inv.case_number}}</a>{% elif not inv and can_edit %}<a class="btn btn-outline-primary btn-sm" href="/case/open?incident_id={{inc.incident_id}}">Open Annex 13 Case</a>{% endif %}
     <a class="btn btn-outline-dark btn-sm" href="/incident/{{inc.incident_id}}/timeline">View Timeline</a>
     {% if can_edit %}<a class="btn btn-outline-primary btn-sm" href="/incident/{{inc.incident_id}}/edit">Edit</a>{% endif %}
   </div>

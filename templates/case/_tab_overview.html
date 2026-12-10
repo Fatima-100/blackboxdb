@@ -1,0 +1,101 @@
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="card p-3 h-100">
+      <h6>Case Summary &amp; Advance Stage</h6>
+      <dl class="row small mb-3">
+        <dt class="col-sm-4">Case Number</dt><dd class="col-sm-8">{{ case.case_number }}</dd>
+        <dt class="col-sm-4">Current Stage</dt><dd class="col-sm-8"><span class="badge bg-dark">{{ case.current_stage }}</span> ({{ case.days_in_stage }} days)</dd>
+        <dt class="col-sm-4">Level</dt><dd class="col-sm-8">{{ case.investigation_level or 'Full' }}</dd>
+        <dt class="col-sm-4">Start / End</dt><dd class="col-sm-8">{{ case.start_date }} / {{ case.end_date or 'Open' }}</dd>
+        <dt class="col-sm-4">Fatalities</dt><dd class="col-sm-8">{{ case.fatalities }}</dd>
+      </dl>
+
+      {% if next_stages %}
+      <form method="post" action="/case/{{ case.investigation_id }}/advance" class="border-top pt-3">
+        <label class="form-label small fw-semibold">Advance Stage (allowed for your role: {{ role }})</label>
+        <div class="row g-2">
+          <div class="col-md-5">
+            <select name="to_stage" class="form-select form-select-sm" required>
+              {% for ns in next_stages %}
+              <option value="{{ ns.to_stage }}">{{ ns.to_stage }} &mdash; {{ ns.stage_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-5">
+            <input name="note" class="form-control form-control-sm" placeholder="Reason / note (optional)">
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-primary btn-sm w-100">Move</button>
+          </div>
+        </div>
+      </form>
+      {% else %}
+      <div class="text-muted small border-top pt-2">No stage transitions available for role <strong>{{ role }}</strong> from <strong>{{ case.current_stage }}</strong>.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card p-3 h-100">
+      <h6>Investigator-in-Charge (IIC) History</h6>
+      <table class="table table-sm small mb-3">
+        <thead><tr><th>Investigator</th><th>From</th><th>To</th><th>Reason</th></tr></thead>
+        <tbody>
+          {% for ih in iic_history %}
+          <tr>
+            <td><strong>{{ ih.investigator_name }}</strong> <span class="text-muted">({{ ih.agency }})</span></td>
+            <td>{{ ih.from_date }}</td>
+            <td>{{ ih.to_date or 'Current' }}</td>
+            <td>{{ ih.reason or '-' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="text-muted">No IIC history recorded.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      {% if role == 'Admin' and not case.end_date %}
+      <form method="post" action="/case/{{ case.investigation_id }}/iic" class="border-top pt-3">
+        <label class="form-label small fw-semibold">Reassign IIC (Admin only)</label>
+        <div class="row g-2">
+          <div class="col-md-6">
+            <select name="new_investigator_id" class="form-select form-select-sm" required>
+              {% for invg in investigators %}
+              <option value="{{ invg.investigator_id }}" {{ 'selected' if invg.investigator_id == case.lead_investigator_id }}>{{ invg.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <input name="reason" class="form-control form-control-sm" placeholder="Reason">
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-outline-dark btn-sm w-100">Assign</button>
+          </div>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="card p-3">
+      <h6>Stage Transition Audit Trail</h6>
+      <table class="table table-sm small mb-0">
+        <thead><tr><th>When</th><th>From</th><th>To</th><th>By</th><th>Note</th></tr></thead>
+        <tbody>
+          {% for h in stage_history %}
+          <tr>
+            <td>{{ h.changed_at }}</td>
+            <td>{{ h.from_stage or '(initial)' }}</td>
+            <td><span class="badge bg-secondary">{{ h.to_stage }}</span> {{ h.to_stage_name or '' }}</td>
+            <td>{{ h.changed_by or '-' }}</td>
+            <td>{{ h.note or '-' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="text-muted">No stage history entries.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

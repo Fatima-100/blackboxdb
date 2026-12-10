@@ -134,7 +134,7 @@ def register(app, PERMS):
     def harden(resp):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
-        resp.headers.setdefault("Referrer-Policy", "same-origin")
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         if (resp.mimetype == "text/html" and not resp.direct_passthrough and resp.status_code != 204
                 and csrf_on(app)):
             tok = csrf_token()

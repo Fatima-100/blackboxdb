@@ -1,0 +1,60 @@
+<div class="card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+      <h6 class="mb-0">Annex 13 State &amp; ICAO Notifications</h6>
+      <small class="text-muted">Computed from aircraft design/manufacture, operator State, and MTOW threshold (inv.v_who_must_be_notified)</small>
+    </div>
+    <form method="post" action="/case/{{ case.investigation_id }}/notices/generate">
+      <button class="btn btn-outline-primary btn-sm">Sync Required Notices</button>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Notified As</th>
+          <th>Organisation</th>
+          <th>State</th>
+          <th>Status</th>
+          <th>Sent (UTC)</th>
+          <th>Method</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for n in notices %}
+        <tr class="{{ 'table-danger' if n.notice_status == 'Missing' else ('table-warning' if n.notice_status == 'Unsent' else '') }}">
+          <td><strong>{{ n.notified_as }}</strong></td>
+          <td>{{ n.org_short_name }} &mdash; {{ n.org_name }} {% if n.is_same_state %}<span class="badge bg-light text-dark border">Same State</span>{% endif %}</td>
+          <td>{{ n.state_name }}</td>
+          <td>
+            <span class="badge {{ 'bg-danger' if n.notice_status == 'Missing' else ('bg-warning text-dark' if n.notice_status == 'Unsent' else 'bg-success') }}">
+              {{ n.notice_status }}
+            </span>
+          </td>
+          <td class="small">{{ n.sent_at_utc or '-' }}</td>
+          <td class="small">{{ n.method or '-' }}</td>
+          <td>
+            {% if n.notice_id %}
+            <form method="post" action="/case/{{ case.investigation_id }}/notices/{{ n.notice_id }}/mark" class="d-flex gap-1 align-items-center">
+              <select name="method" class="form-select form-select-sm" style="width:110px">
+                {% for m in ('AFTN', 'Email', 'Diplomatic', 'Portal', 'Phone', 'Letter') %}
+                <option value="{{ m }}" {{ 'selected' if n.method == m }}>{{ m }}</option>
+                {% endfor %}
+              </select>
+              <button class="btn btn-sm btn-dark">{{ 'Ack' if n.sent_at_utc else 'Mark Sent' }}</button>
+              {% if n.sent_at_utc %}<input type="hidden" name="acknowledged" value="1">{% endif %}
+            </form>
+            {% else %}
+            <span class="text-muted small">Click Sync Required Notices</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-muted">No required State notifications found for this aircraft/operator.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
