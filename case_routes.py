@@ -10,8 +10,10 @@ from flask import current_app, flash, redirect, render_template, request, sessio
 
 from db import cached_query, clean, get_db, query
 from errors import friendly_error
+import security
 
 STAFF = ("Admin", "Investigator", "Officer")
+ALL_ROLES = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator")
 VALID_TABS = ("overview", "participants", "notices", "evidence", "findings", "reports", "recs", "icao", "timeline")
 
 
@@ -65,6 +67,12 @@ def cases_board():
         args.extend([like, like])
 
     where_sql = " AND ".join(where)
+    role = session.get("role")
+    access_join = ""
+    access_args = []
+    if role not in STAFF:
+        access_join = "CROSS APPLY dbo.fn_UserCanSeeCase(?, v.investigation_id) acc"
+        access_args = [session.get("user_id")]
 
     stages = query(
         "SELECT stage_code, stage_order, name, sla_days FROM ref.Case_Stage ORDER BY COALESCE(stage_order, 99), stage_code"
@@ -73,9 +81,10 @@ def cases_board():
         f"""SELECT v.current_stage, COUNT(*) AS n
               FROM dbo.Investigation v
               JOIN dbo.Incident i ON i.incident_id = v.incident_id
+              {access_join}
              WHERE {where_sql}
              GROUP BY v.current_stage""",
-        args,
+        access_args + args,
     )
     stage_counts = {r["current_stage"]: r["n"] for r in stage_counts_rows}
 
@@ -86,6 +95,7 @@ def cases_board():
                 SELECT TOP (120) v.investigation_id
                   FROM dbo.Investigation v
                   JOIN dbo.Incident i ON i.incident_id = v.incident_id
+                  {access_join}
                  WHERE {where_sql}
                  ORDER BY CASE WHEN v.end_date IS NULL THEN 0 ELSE 1 END,
                           i.incident_date DESC,
@@ -97,7 +107,7 @@ def cases_board():
              ORDER BY CASE WHEN b.end_date IS NULL THEN 0 ELSE 1 END,
                       b.incident_date DESC,
                       b.investigation_id DESC""",
-        args,
+        access_args + args,
     )
 
     by_stage = {s["stage_code"]: [] for s in stages}
@@ -201,6 +211,7 @@ def case_open():
     )
 
 
+@security.case_access_required
 def case_workspace(cid):
     case = query("SELECT * FROM inv.v_case_board WHERE investigation_id = ?", (cid,), one=True)
     if not case:
@@ -407,13 +418,27 @@ def case_participant_add(cid):
     return redirect(url_for("case_workspace", cid=cid, tab="participants"))
 
 
+def case_close(cid):
+    note = (request.form.get("note") or "").strip() or None
+    try:
+        _exec_write(
+            "EXEC inv.sp_CloseCase @investigation_id=?, @user_role=?, @note=?",
+            (cid, session.get("role"), note),
+        )
+        flash("Case closed (read-only archive).", "success")
+    except pyodbc.Error as e:
+        flash(friendly_error(e, clean(e)), "danger")
+    return redirect(url_for("case_workspace", cid=cid, tab="overview"))
+
+
 def register(app, perms):
     perms.update(
-        cases_board=STAFF,
+        cases_board=("Admin", "Investigator", "Officer", "ForeignRep", "Regulator"),
         case_open=STAFF,
-        case_workspace=STAFF,
+        case_workspace=ALL_ROLES,
         case_advance=STAFF,
         case_change_iic=("Admin",),
+        case_close=("Admin",),
         case_notices_generate=STAFF,
         case_notice_mark=STAFF,
         case_participant_add=STAFF,
@@ -423,6 +448,7 @@ def register(app, perms):
     app.add_url_rule("/case/<int:cid>", "case_workspace", case_workspace)
     app.add_url_rule("/case/<int:cid>/advance", "case_advance", case_advance, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/iic", "case_change_iic", case_change_iic, methods=["POST"])
+    app.add_url_rule("/case/<int:cid>/close", "case_close", case_close, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/notices/generate", "case_notices_generate", case_notices_generate, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/notices/<int:nid>/mark", "case_notice_mark", case_notice_mark, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/participants", "case_participant_add", case_participant_add, methods=["POST"])

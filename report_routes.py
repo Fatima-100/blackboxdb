@@ -13,6 +13,7 @@ from werkzeug.utils import secure_filename
 
 from db import clean, get_db, query
 from errors import friendly_error
+import security
 
 STAFF = ("Admin", "Investigator", "Officer")
 COMMENT_ROLES = ("Admin", "Investigator", "Officer", "ForeignRep", "Regulator")
@@ -185,6 +186,7 @@ def report_consult(cid, rid):
     return redirect(url_for("case_workspace", cid=cid, tab="reports"))
 
 
+@security.case_access_required
 def report_comment_add(cid, rid):
     pid = request.form.get("participant_id", type=int)
     text = (request.form.get("comment_text") or "").strip()
@@ -252,6 +254,7 @@ def report_publish_final(cid):
     return redirect(url_for("case_workspace", cid=cid, tab="reports"))
 
 
+@security.case_access_required
 def report_download(cid, rid):
     r = query(
         "SELECT report_id, status, file_path FROM inv.Report WHERE report_id = ? AND investigation_id = ?",

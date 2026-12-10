@@ -202,3 +202,43 @@ GO
 
 PRINT 'alter_p2_b.sql (B15 + B18 + B19) done.';
 GO
+
+/* ---------- B20: Users table -> ForeignRep and Regulator roles + org_id ---------- */
+
+-- What: extend dbo.Users with ForeignRep and Regulator roles and org_id FK to ref.Organization.
+-- Why:  Foreign accredited representatives (bea_rep, ntsb_rep) and regulators (pcaa_reg) belong to an organisation
+--       in ref.Organization rather than dbo.Airline. CHECK ck_users_org enforces that they always carry an org_id.
+-- Who:  Member B (B20)
+-- Types: org_id INT NULL FK to ref.Organization.
+IF OBJECT_ID('dbo.ck_users_role', 'C') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM sys.check_constraints
+        WHERE name = 'ck_users_role'
+          AND parent_object_id = OBJECT_ID('dbo.Users')
+          AND definition LIKE '%ForeignRep%'
+          AND definition LIKE '%Regulator%')
+BEGIN
+    ALTER TABLE dbo.Users DROP CONSTRAINT ck_users_role;
+END
+GO
+IF OBJECT_ID('dbo.ck_users_role', 'C') IS NULL
+BEGIN
+    ALTER TABLE dbo.Users ADD CONSTRAINT ck_users_role
+        CHECK (role IN ('Admin','Investigator','Officer','Airline','ForeignRep','Regulator'));
+END
+GO
+
+IF COL_LENGTH('dbo.Users', 'org_id') IS NULL
+  ALTER TABLE dbo.Users ADD org_id INT NULL CONSTRAINT fk_users_org REFERENCES ref.Organization(org_id);
+GO
+
+IF OBJECT_ID('dbo.ck_users_org', 'C') IS NULL
+BEGIN
+    ALTER TABLE dbo.Users ADD CONSTRAINT ck_users_org
+        CHECK ((role IN ('ForeignRep','Regulator') AND org_id IS NOT NULL)
+            OR (role NOT IN ('ForeignRep','Regulator')));
+END
+GO
+
+PRINT 'alter_p2_b.sql (B15 + B18 + B19 + B20) done.';
+GO

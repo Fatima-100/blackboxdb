@@ -32,6 +32,15 @@
       {% else %}
       <div class="text-muted small border-top pt-2">No stage transitions available for role <strong>{{ role }}</strong> from <strong>{{ case.current_stage }}</strong>.</div>
       {% endif %}
+
+      {% if role == 'Admin' and case.current_stage in ('FINAL', 'FOLLOWUP') %}
+      <form method="post" action="/case/{{ case.investigation_id }}/close" class="border-top mt-3 pt-3">
+        <div class="d-flex gap-2">
+          <input name="note" class="form-control form-control-sm" placeholder="Closure note (optional)">
+          <button class="btn btn-dark btn-sm text-nowrap">Close Case (Archive)</button>
+        </div>
+      </form>
+      {% endif %}
     </div>
   </div>
 

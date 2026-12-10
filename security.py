@@ -81,3 +81,25 @@ def new_csrf_token():
 
 def tokens_match(expected, given):
     return bool(expected) and bool(given) and hmac.compare_digest(str(expected), str(given))
+
+
+# ---------------------------------------------------------------- Phase 2 case access decorator (B20)
+def case_access_required(view_fn):
+    """Contract D16: verify the logged-in user may see the requested case via dbo.fn_UserCanSeeCase."""
+    from functools import wraps
+
+    @wraps(view_fn)
+    def wrapper(*args, **kwargs):
+        from flask import abort, session
+        from db import query
+        cid = kwargs.get("cid") if "cid" in kwargs else kwargs.get("inv_id")
+        uid = session.get("user_id")
+        if not uid or cid is None:
+            abort(403)
+        if session.get("role") not in ("Admin", "Officer", "Investigator"):
+            ok = query("SELECT 1 AS ok FROM dbo.fn_UserCanSeeCase(?, ?)", (uid, cid), one=True)
+            if not ok:
+                abort(403)
+        return view_fn(*args, **kwargs)
+
+    return wrapper

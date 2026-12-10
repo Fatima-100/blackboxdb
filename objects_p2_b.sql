@@ -993,15 +993,11 @@ BEGIN
     IF @rec_airline IS NULL AND @rec_org IS NULL
         THROW 50204, 'Safety recommendation not found.', 1;
 
-    SELECT @u_role = role, @u_airline = airline_id, @u_name = username
+    SELECT @u_role = role, @u_airline = airline_id, @u_org = org_id, @u_name = username
       FROM dbo.Users
      WHERE user_id = @user_id AND is_active = 1;
     IF @u_role IS NULL
         THROW 50362, 'Active user account not found.', 1;
-
-    IF COL_LENGTH(N'dbo.Users', N'org_id') IS NOT NULL
-        EXEC sp_executesql N'SELECT @o = org_id FROM dbo.Users WHERE user_id = @uid',
-             N'@uid INT, @o INT OUTPUT', @uid = @user_id, @o = @u_org OUTPUT;
 
     IF @u_role <> 'Admin'
        AND NOT (
@@ -1299,6 +1295,177 @@ BEGIN
           WHERE n.user_id = u.user_id AND n.type = 'Deadline'
             AND n.related_table = 'Safety_Recommendation' AND n.related_id = r.rec_id
             AND CAST(n.created_at AS DATE) = @today);
+END;
+GO
+
+/* ============================================================================
+   B20: ACCESS CONTROL, CLOSE CASE & CLOSED-CASE LOCKS
+   ============================================================================ */
+
+-- What: Phase 2 upgrade of sp_CreateUser supporting ForeignRep/Regulator (with org_id) and Investigator links.
+-- Why:  keeps the original 6 parameters in the exact same order so all Phase 1 callers and tests work unchanged.
+-- Who:  Member B (B20)
+CREATE OR ALTER PROCEDURE dbo.sp_CreateUser
+    @username        VARCHAR(50),
+    @full_name       VARCHAR(100),
+    @password_hash   VARCHAR(255),
+    @role            VARCHAR(20),
+    @airline_id      INT = NULL,
+    @email           VARCHAR(120) = NULL,
+    @org_id          INT = NULL,
+    @investigator_id INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM dbo.Users WHERE LOWER(username) = LOWER(LTRIM(RTRIM(@username))))
+        THROW 50205, 'Username already exists.', 1;
+    IF (@role = 'Airline' AND @airline_id IS NULL) OR (@role <> 'Airline' AND @airline_id IS NOT NULL)
+        THROW 50205, 'Airline role requires an airline_id; non-Airline roles must not have one.', 1;
+    IF (@role IN ('ForeignRep','Regulator') AND @org_id IS NULL)
+        THROW 50205, 'ForeignRep and Regulator roles require an org_id.', 1;
+    IF @email IS NOT NULL AND @email NOT LIKE '%_@__%.__%'
+        THROW 50205, 'Email format is invalid.', 1;
+
+    INSERT INTO dbo.Users (username, full_name, password_hash, role, airline_id, email, org_id, investigator_id)
+    VALUES (LTRIM(RTRIM(@username)), LTRIM(RTRIM(@full_name)), @password_hash, @role, @airline_id, @email, @org_id, @investigator_id);
+END;
+GO
+
+-- What: Phase 2 upgrade of sp_GetUserForLogin returning org_id and org_short_name alongside Phase 1 columns.
+-- Why:  login populates session['org_id'] and session['org_short_name'] for ForeignRep and Regulator scoping.
+-- Who:  Member B (B20)
+CREATE OR ALTER PROCEDURE dbo.sp_GetUserForLogin
+    @username VARCHAR(50)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT u.user_id, u.username, u.full_name, u.password_hash, u.role,
+           u.airline_id, al.name AS airline_name, u.investigator_id,
+           u.is_active, u.failed_count, u.locked_until, u.two_factor_enabled,
+           u.org_id, o.short_name AS org_short_name
+      FROM dbo.Users u
+      LEFT JOIN dbo.Airline al      ON al.airline_id = u.airline_id
+      LEFT JOIN ref.Organization o  ON o.org_id      = u.org_id
+     WHERE u.username = LTRIM(RTRIM(@username));
+END;
+GO
+
+-- What: inline table-valued function returning 1 row if @user_id may access @investigation_id, 0 rows otherwise.
+-- Why:  Contract D16 -> Member A (evidence_routes.py checks OBJECT_ID(N'dbo.fn_UserCanSeeCase', N'IF')) and used by
+--       case_access_required, /cases board filtering (CROSS APPLY), and RLS. Inline TVF avoids scalar UDF overhead.
+-- Who:  Member B (B20)
+CREATE OR ALTER FUNCTION dbo.fn_UserCanSeeCase (@user_id INT, @investigation_id INT)
+RETURNS TABLE
+AS RETURN
+    SELECT 1 AS allowed
+      FROM dbo.Users u
+      JOIN dbo.Investigation v ON v.investigation_id = @investigation_id
+     WHERE u.user_id = @user_id
+       AND u.is_active = 1
+       AND (
+            u.role IN ('Admin', 'Officer', 'Investigator')
+            OR (u.role = 'ForeignRep' AND u.org_id IS NOT NULL
+                AND EXISTS (SELECT 1 FROM inv.Case_Participant p
+                             WHERE p.investigation_id = v.investigation_id AND p.org_id = u.org_id))
+            OR (u.role = 'Regulator' AND u.org_id IS NOT NULL
+                AND (EXISTS (SELECT 1 FROM inv.Case_Participant p
+                              WHERE p.investigation_id = v.investigation_id AND p.org_id = u.org_id)
+                     OR EXISTS (SELECT 1 FROM dbo.Safety_Recommendation r
+                                 WHERE r.incident_id = v.incident_id AND r.addressee_org_id = u.org_id)))
+            OR (u.role = 'Airline' AND u.airline_id IS NOT NULL
+                AND EXISTS (SELECT 1
+                              FROM dbo.Incident inc
+                              JOIN dbo.Aircraft ac ON ac.aircraft_id = inc.aircraft_id
+                             WHERE inc.incident_id = v.incident_id AND ac.airline_id = u.airline_id))
+       );
+GO
+
+-- What: closes an investigation case (FINAL/FOLLOWUP -> CLOSED) only after all safety recommendations are answered or closed.
+-- Why:  once CLOSED, Rule R10 lock triggers (50364 on B tables, 50312 on A tables) make the entire case a read-only archive.
+-- Who:  Member B (B20)
+CREATE OR ALTER PROCEDURE inv.sp_CloseCase
+    @investigation_id INT,
+    @user_role        VARCHAR(20) = 'Admin',
+    @note             VARCHAR(300) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @inc_id INT, @stage VARCHAR(16);
+    BEGIN TRY
+        BEGIN TRAN;
+
+        SELECT @inc_id = incident_id, @stage = current_stage
+          FROM dbo.Investigation WITH (UPDLOCK, HOLDLOCK)
+         WHERE investigation_id = @investigation_id;
+
+        IF @inc_id IS NULL
+            THROW 50352, 'Investigation case not found.', 1;
+
+        IF EXISTS (
+            SELECT 1 FROM dbo.Safety_Recommendation r
+             WHERE r.incident_id = @inc_id
+               AND r.status = 'Open'
+               AND NOT EXISTS (SELECT 1 FROM inv.Recommendation_Response rr WHERE rr.rec_id = r.rec_id))
+            THROW 50363, 'Cannot close case: at least one safety recommendation is still Open with no response.', 1;
+
+        SET @note = COALESCE(NULLIF(LTRIM(RTRIM(@note)), ''), 'All recommendations addressed; case closed');
+        EXEC inv.sp_AdvanceStage
+            @investigation_id = @investigation_id,
+            @to_stage         = 'CLOSED',
+            @user_role        = @user_role,
+            @note             = @note;
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- What: Rule R10 closed-case lock triggers on inv.Report, inv.Report_Comment, and inv.Case_Participant (50364).
+-- Why:  complements Member A's lock triggers (50312 on Evidence_Item, Custody_Transfer, Finding) using inv.fn_CaseIsClosed.
+-- Who:  Member B (B20)
+CREATE OR ALTER TRIGGER inv.trg_closed_case_lock_report ON inv.Report AFTER INSERT, UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (
+        SELECT 1 FROM (SELECT investigation_id FROM inserted UNION SELECT investigation_id FROM deleted) x
+         WHERE inv.fn_CaseIsClosed(x.investigation_id) = 1)
+    BEGIN
+        ROLLBACK TRANSACTION;
+        THROW 50364, 'Closed case is read-only: reports cannot be modified (Rule R10).', 1;
+    END
+END;
+GO
+
+CREATE OR ALTER TRIGGER inv.trg_closed_case_lock_comment ON inv.Report_Comment AFTER INSERT, UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (
+        SELECT 1
+          FROM (SELECT report_id FROM inserted UNION SELECT report_id FROM deleted) x
+          JOIN inv.Report r ON r.report_id = x.report_id
+         WHERE inv.fn_CaseIsClosed(r.investigation_id) = 1)
+    BEGIN
+        ROLLBACK TRANSACTION;
+        THROW 50364, 'Closed case is read-only: consultation comments cannot be modified (Rule R10).', 1;
+    END
+END;
+GO
+
+CREATE OR ALTER TRIGGER inv.trg_closed_case_lock_participant ON inv.Case_Participant AFTER INSERT, UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (
+        SELECT 1 FROM (SELECT investigation_id FROM inserted UNION SELECT investigation_id FROM deleted) x
+         WHERE inv.fn_CaseIsClosed(x.investigation_id) = 1)
+    BEGIN
+        ROLLBACK TRANSACTION;
+        THROW 50364, 'Closed case is read-only: participants cannot be modified (Rule R10).', 1;
+    END
 END;
 GO
 

@@ -13,7 +13,7 @@ app.secret_key = os.environ.get("BB_SECRET_KEY", "blackboxdb-dev")   # set BB_SE
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
 app.teardown_appcontext(close_db)
 
-ALL = ("Admin", "Investigator", "Officer", "Airline")
+ALL = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator")
 STAFF = ("Admin", "Investigator", "Officer")
 EDITORS = ("Admin", "Investigator")
 PERMS = {   # endpoint -> roles allowed (anything not listed is open to every logged-in role)

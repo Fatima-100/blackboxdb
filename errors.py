@@ -62,6 +62,8 @@ ERROR_MESSAGES = {
     50360: "Cannot publish Final report: at least one Cause finding must be recorded.",
     50361: "Cannot publish Final report: all consultation comments must have a decision first.",
     50362: "Only the addressee organisation (or Admin) may submit a response to this recommendation.",
+    50363: "Cannot close case: at least one safety recommendation is still Open with no response.",
+    50364: "Closed case is read-only: reports, comments, and participants cannot be modified.",
 }
 
 
