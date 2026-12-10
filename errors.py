@@ -32,6 +32,9 @@ ERROR_MESSAGES = {
     50206: "Incident summary not found.",
     50210: "Cannot deactivate the last active Admin account.",
     50211: "Dropping core safety tables is blocked by database protection.",
+    # Member B - Phase 2 (50350-50399)
+    50350: "This case stage change is not allowed for the current stage or your role.",
+    50351: "Direct stage change blocked: move cases through the allowed workflow stages.",
 }
 
 
