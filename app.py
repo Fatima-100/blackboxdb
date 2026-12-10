@@ -348,6 +348,8 @@ import db_security_routes
 db_security_routes.register(app, PERMS)
 import timeline_routes
 timeline_routes.register(app, PERMS)
+import case_routes
+case_routes.register(app, PERMS)
 
 if __name__ == "__main__":
     app.run(debug=True)

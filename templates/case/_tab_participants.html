@@ -1,0 +1,93 @@
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-3 h-100">
+      <h6>Case Participants (Accredited Representatives &amp; Advisers)</h6>
+      {% if reps %}
+      <div class="list-group list-group-flush mb-3">
+        {% for rep in reps %}
+        <div class="list-group-item px-0">
+          <div class="d-flex justify-content-between align-items-center">
+            <div>
+              <span class="badge bg-primary me-1">{{ rep.role }}</span>
+              <strong>{{ rep.person_name }}</strong>
+              <span class="text-muted small">&middot; {{ rep.org_short_name }} ({{ rep.state_name or 'International' }})</span>
+            </div>
+            <small class="text-muted">{{ rep.appointed_at_utc }}</small>
+          </div>
+          {% set advs = advisers_by_rep.get(rep.participant_id, []) %}
+          {% if advs %}
+          <ul class="mt-2 mb-0 small list-unstyled ps-4 border-start">
+            {% for adv in advs %}
+            <li class="py-1">
+              <span class="badge bg-info text-dark me-1">{{ adv.role }}</span>
+              <strong>{{ adv.person_name }}</strong>
+              <span class="text-muted">&middot; {{ adv.org_short_name }} ({{ adv.org_name }})</span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if other_participants %}
+      <h6 class="small text-muted mt-2">Other Participants</h6>
+      <ul class="small mb-0">
+        {% for p in other_participants %}
+        <li><span class="badge bg-secondary">{{ p.role }}</span> {{ p.person_name }} &middot; {{ p.org_short_name }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if not reps and not other_participants %}
+      <p class="text-muted small mb-0">No external participants appointed yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card p-3">
+      <h6>Appoint Participant</h6>
+      <p class="text-muted small">
+        Annex 13 rules: an <strong>Accredited Representative</strong> must belong to a notified organisation (50354), and an <strong>Adviser</strong> must be linked to an Accredited Representative on this case (50353).
+      </p>
+      <form method="post" action="/case/{{ case.investigation_id }}/participants" class="row g-2">
+        <div class="col-12">
+          <label class="form-label small mb-1">Role</label>
+          <select name="role" class="form-select form-select-sm" required>
+            <option value="Accredited Representative">Accredited Representative</option>
+            <option value="Adviser">Adviser</option>
+            <option value="Expert">Expert</option>
+            <option value="Observer">Observer</option>
+            <option value="Technical Party">Technical Party</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-1">Organisation</label>
+          <select name="org_id" class="form-select form-select-sm" required>
+            {% for o in orgs %}
+            <option value="{{ o.org_id }}">{{ o.short_name }} &mdash; {{ o.name }} ({{ o.org_type }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-1">Person / Designation (no private names if restricted)</label>
+          <input name="person_name" class="form-control form-control-sm" placeholder="e.g. BEA Accredited Representative" required>
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-1">Parent Accredited Representative (for Advisers)</label>
+          <select name="parent_participant_id" class="form-select form-select-sm">
+            <option value="">-- None --</option>
+            {% for rep in reps %}
+            <option value="{{ rep.participant_id }}">{{ rep.org_short_name }} &mdash; {{ rep.person_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 mt-2">
+          <button class="btn btn-primary btn-sm w-100">Appoint Participant</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

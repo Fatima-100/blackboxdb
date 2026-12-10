@@ -526,5 +526,72 @@ BEGIN
 END;
 GO
 
+/* ============================================================================
+   B17: CASE BOARD & WORKSPACE VIEW
+   ============================================================================ */
+
+-- What: one-row-per-case summary powering the /cases board and /case/<id> workspace header.
+-- Why:  combines case metadata, flight scope (fn_FlightScope), days in current stage (OUTER APPLY on
+--       Case_Stage_History using ix_stage_history_case), and next Annex 13 deadline colour (Red/Amber/Green).
+--       B19 later replaces the inline deadline calculation with inv.fn_CaseNextDeadline.
+-- Who:  Member B (B17)
+CREATE OR ALTER VIEW inv.v_case_board
+AS
+SELECT v.investigation_id,
+       v.incident_id,
+       v.case_number,
+       i.incident_date,
+       i.location,
+       i.severity,
+       i.fatalities,
+       i.occurrence_class,
+       i.category_code,
+       a.registration_no,
+       t.manufacturer + ' ' + t.model AS aircraft_model,
+       al.name AS operator_name,
+       dbo.fn_FlightScope(i.incident_id) AS flight_scope,
+       v.investigating_org_id,
+       org.short_name AS investigating_org,
+       org.name AS investigating_org_name,
+       v.investigation_level,
+       v.current_stage,
+       cs.name AS stage_name,
+       cs.stage_order,
+       cs.sla_days AS stage_sla_days,
+       last_h.changed_at AS stage_since,
+       COALESCE(DATEDIFF(day, last_h.changed_at, SYSDATETIME()), 0) AS days_in_stage,
+       v.lead_investigator_id,
+       lead.name AS iic_name,
+       v.start_date,
+       v.end_date,
+       v.probable_cause_summary,
+       CASE
+           WHEN v.current_stage IN ('FINAL','FOLLOWUP','CLOSED','NOT_INVESTIGATED') OR v.end_date IS NOT NULL THEN NULL
+           WHEN v.current_stage IN ('NOTIFIED','OPENED','EVIDENCE') THEN DATEADD(day, 30, i.incident_date)
+           ELSE DATEADD(day, 365, i.incident_date)
+       END AS next_deadline_date,
+       CASE
+           WHEN v.current_stage IN ('FINAL','FOLLOWUP','CLOSED','NOT_INVESTIGATED') OR v.end_date IS NOT NULL THEN 'Green'
+           WHEN DATEADD(day, CASE WHEN v.current_stage IN ('NOTIFIED','OPENED','EVIDENCE') THEN 30 ELSE 365 END, i.incident_date) < CAST(GETDATE() AS DATE) THEN 'Red'
+           WHEN DATEDIFF(day, CAST(GETDATE() AS DATE), DATEADD(day, CASE WHEN v.current_stage IN ('NOTIFIED','OPENED','EVIDENCE') THEN 30 ELSE 365 END, i.incident_date)) <= 14 THEN 'Amber'
+           ELSE 'Green'
+       END AS deadline_status
+  FROM dbo.Investigation v
+  JOIN dbo.Incident i         ON i.incident_id     = v.incident_id
+  JOIN dbo.Aircraft a         ON a.aircraft_id     = i.aircraft_id
+  JOIN dbo.Airline al         ON al.airline_id     = a.airline_id
+  JOIN dbo.Aircraft_Type t    ON t.type_id         = a.type_id
+  JOIN dbo.Investigator lead  ON lead.investigator_id = v.lead_investigator_id
+  LEFT JOIN ref.Case_Stage cs ON cs.stage_code     = v.current_stage
+  LEFT JOIN ref.Organization org ON org.org_id     = v.investigating_org_id
+  OUTER APPLY (
+      SELECT TOP (1) h.changed_at
+        FROM inv.Case_Stage_History h
+       WHERE h.investigation_id = v.investigation_id
+       ORDER BY h.changed_at DESC, h.history_id DESC
+  ) last_h
+ WHERE i.is_deleted = 0;
+GO
+
 PRINT 'objects_p2_b.sql done.';
 GO

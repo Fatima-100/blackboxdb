@@ -1,0 +1,91 @@
+{% extends "base.html" %}{% block body %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h3 class="mb-0">Open Annex 13 Investigation Case</h3>
+    <small class="text-muted">Assigns a BBX case number from sequence, appoints the IIC, and creates required State notifications</small>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="/cases">&larr; Back to Case Board</a>
+</div>
+
+{% if inc %}
+<div class="card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div>
+      <h5 class="mb-1">Incident #{{ inc.incident_id }} &middot; {{ inc.occurrence_class }} ({{ inc.severity }})</h5>
+      <div class="text-muted small">
+        {{ inc.incident_date }} &middot; {{ inc.location }} &middot; {{ inc.airline }} &middot; {{ inc.aircraft_model }} ({{ inc.registration_no }}) &middot; {{ inc.fatalities }} fatalities
+      </div>
+      {% if inc.description %}<p class="mt-2 mb-0 small">{{ inc.description }}</p>{% endif %}
+    </div>
+    <span class="badge {{ 'bg-success' if inc.triage_decision == 'Investigate' else 'bg-warning text-dark' }}">
+      Triage: {{ inc.triage_decision or 'Not triaged' }}
+    </span>
+  </div>
+</div>
+
+{% if inc.triage_decision != 'Investigate' %}
+<div class="alert alert-warning">
+  This incident has triage decision <strong>{{ inc.triage_decision or 'None' }}</strong>. Only incidents triaged as <strong>Investigate</strong> can be opened as a case (rule 50352).
+</div>
+{% endif %}
+
+<div class="card p-3">
+  <form method="post" action="/case/open" class="row g-3">
+    <input type="hidden" name="incident_id" value="{{ inc.incident_id }}">
+    <div class="col-md-4">
+      <label class="form-label">Investigating Authority</label>
+      <select name="investigating_org_id" class="form-select" required>
+        {% for o in orgs %}
+        <option value="{{ o.org_id }}" {{ 'selected' if o.org_id == default_org_id }}>{{ o.short_name }} &mdash; {{ o.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-5">
+      <label class="form-label">Investigator-in-Charge (IIC)</label>
+      <select name="iic_investigator_id" class="form-select" required>
+        {% for v in investigators %}
+        <option value="{{ v.investigator_id }}">{{ v.name }} ({{ v.agency }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Investigation Level</label>
+      <select name="investigation_level" class="form-select">
+        <option value="Full" selected>Full</option>
+        <option value="Limited">Limited</option>
+      </select>
+    </div>
+    <div class="col-12 d-flex gap-2">
+      <button class="btn btn-primary" {{ 'disabled' if inc.triage_decision != 'Investigate' }}>Open Case &amp; Generate Notifications</button>
+      <a class="btn btn-outline-secondary" href="/incident/{{ inc.incident_id }}">View Incident</a>
+    </div>
+  </form>
+</div>
+{% else %}
+<div class="card p-3">
+  <h5 class="mb-2">Eligible Triaged Incidents (awaiting case opening)</h5>
+  {% if eligible_incidents %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>ID</th><th>Date</th><th>Class</th><th>Aircraft</th><th>Operator</th><th>Location</th><th></th></tr></thead>
+      <tbody>
+        {% for e in eligible_incidents %}
+        <tr>
+          <td>#{{ e.incident_id }}</td>
+          <td>{{ e.incident_date }}</td>
+          <td><span class="badge bg-secondary">{{ e.occurrence_class }}</span></td>
+          <td>{{ e.registration_no }}</td>
+          <td>{{ e.airline }}</td>
+          <td>{{ e.location }}</td>
+          <td class="text-end"><a class="btn btn-sm btn-primary" href="/case/open?incident_id={{ e.incident_id }}">Select &rarr;</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-muted mb-0">No triaged incidents are waiting for a case to be opened right now. Open an incident from <a href="/incidents">Incidents</a>.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

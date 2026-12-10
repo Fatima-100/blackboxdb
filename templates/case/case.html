@@ -1,0 +1,108 @@
+{% extends "base.html" %}{% block body %}
+{% set dl_cls = 'bg-danger' if case.deadline_status == 'Red' else ('bg-warning text-dark' if case.deadline_status == 'Amber' else 'bg-success') %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div>
+    <div class="d-flex align-items-center flex-wrap gap-2">
+      <h3 class="mb-0">{{ case.case_number or ('CASE #' ~ case.investigation_id) }}</h3>
+      <span class="badge bg-dark">{{ case.current_stage }}</span>
+      <span class="badge bg-secondary">{{ case.occurrence_class }}</span>
+      {% if case.category_code %}<span class="badge text-bg-info">{{ case.category_code }}</span>{% endif %}
+      <span class="badge text-bg-light border">{{ case.flight_scope }}</span>
+      <span class="badge {{ dl_cls }}">
+        {% if case.next_deadline_date %}Next deadline: {{ case.next_deadline_date }}{% else %}{{ case.deadline_status }}{% endif %}
+      </span>
+    </div>
+    <div class="text-muted small mt-1">
+      {{ case.incident_date }} &middot; {{ case.location }} &middot; {{ case.aircraft_model }} ({{ case.registration_no }}) &middot;
+      Operator: {{ case.operator_name }} &middot; Authority: {{ case.investigating_org or 'BASI' }} &middot; IIC: <strong>{{ case.iic_name }}</strong>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="/cases">&larr; Case Board</a>
+    <a class="btn btn-outline-dark btn-sm" href="/incident/{{ case.incident_id }}">Incident #{{ case.incident_id }}</a>
+    <a class="btn btn-outline-dark btn-sm" href="/incident/{{ case.incident_id }}/timeline">Timeline</a>
+  </div>
+</div>
+
+<!-- 10-step Annex 13 stage stepper -->
+<div class="card p-2 mb-3">
+  <div class="d-flex flex-wrap gap-1 align-items-center">
+    {% set current_order = case.stage_order or 0 %}
+    {% for s in stepper_stages %}
+    {% set is_curr = (s.stage_code == case.current_stage) %}
+    {% set is_done = (current_order and s.stage_order and s.stage_order < current_order) %}
+    <div class="px-2 py-1 rounded small {{ 'bg-primary text-white fw-bold' if is_curr else ('bg-success-subtle text-success-emphasis' if is_done else 'bg-light text-muted') }}" style="font-size:0.75rem">
+      {{ s.stage_order }}. {{ s.name }}
+    </div>
+    {% if not loop.last %}<span class="text-muted small">&rarr;</span>{% endif %}
+    {% endfor %}
+    {% if case.current_stage == 'NOT_INVESTIGATED' %}
+    <span class="badge bg-secondary ms-2">NOT_INVESTIGATED</span>
+    {% endif %}
+  </div>
+</div>
+
+<ul class="nav nav-tabs mb-3">
+  {% for code, label in [
+    ('overview', 'Overview'),
+    ('participants', 'Participants (' ~ participants|length ~ ')'),
+    ('notices', 'State Notifications (' ~ notices|length ~ ')'),
+    ('evidence', 'Evidence'),
+    ('findings', 'Findings'),
+    ('reports', 'Reports'),
+    ('recs', 'Recommendations'),
+    ('icao', 'ICAO'),
+    ('timeline', 'Timeline')
+  ] %}
+  <li class="nav-item">
+    <a class="nav-link {{ 'active fw-semibold' if active_tab == code }}" href="/case/{{ case.investigation_id }}?tab={{ code }}">{{ label }}</a>
+  </li>
+  {% endfor %}
+</ul>
+
+{% if active_tab == 'overview' %}
+  {% include 'case/_tab_overview.html' %}
+{% elif active_tab == 'participants' %}
+  {% include 'case/_tab_participants.html' %}
+{% elif active_tab == 'notices' %}
+  {% include 'case/_tab_notices.html' %}
+{% elif active_tab == 'evidence' %}
+  {% if slots.evidence %}
+    {% include 'case/_tab_evidence.html' ignore missing %}
+  {% else %}
+    <div class="card p-3 text-muted">Evidence register and chain of custody tab will appear here once Member A's evidence module is merged.</div>
+  {% endif %}
+{% elif active_tab == 'findings' %}
+  {% if slots.findings %}
+    {% include 'case/_tab_findings.html' ignore missing %}
+  {% else %}
+    <div class="card p-3 text-muted">Findings &amp; causes tab will appear here once Member A's findings module is merged.</div>
+  {% endif %}
+{% elif active_tab == 'reports' %}
+  {% if slots.reports %}
+    {% include 'case/_tab_reports.html' ignore missing %}
+  {% else %}
+    <div class="card p-3 text-muted">Preliminary, Interim, Draft &amp; Final Reports (B18) will appear here.</div>
+  {% endif %}
+{% elif active_tab == 'recs' %}
+  {% if slots.recs %}
+    {% include 'case/_tab_recs.html' ignore missing %}
+  {% else %}
+    <div class="card p-3 text-muted">Safety recommendations &amp; addressee responses (B19) will appear here. <a href="/incident/{{ case.incident_id }}">Manage on Incident page &rarr;</a></div>
+  {% endif %}
+{% elif active_tab == 'icao' %}
+  {% if slots.icao %}
+    {% include 'case/_tab_icao.html' ignore missing %}
+  {% else %}
+    <div class="card p-3 text-muted">ICAO ADREP reporting tab will appear here once Member A's ICAO module is merged.</div>
+  {% endif %}
+{% elif active_tab == 'timeline' %}
+  <div class="card p-3">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="mb-0">Case &amp; Incident Timeline</h6>
+      <a class="btn btn-sm btn-outline-dark" href="/incident/{{ case.incident_id }}/timeline">Open Full Timeline Page &rarr;</a>
+    </div>
+    <p class="text-muted small mb-0">Timeline integration (B21) combines stage transitions, IIC changes, State notifications, custody moves, and reports.</p>
+  </div>
+{% endif %}
+{% endblock %}
