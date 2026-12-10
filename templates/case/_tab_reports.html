@@ -1,0 +1,170 @@
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card p-3 mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <h6 class="mb-0">Report Versions</h6>
+        {% if active_consult %}
+        <span class="badge {{ 'bg-info text-dark' if consult_open else 'bg-danger' }}">
+          Consultation {{ 'open' if consult_open else 'closed' }} &middot; Deadline {{ active_consult.consult_deadline }}
+          {% if consult_days_left is not none %}
+            ({{ consult_days_left ~ 'd left' if consult_days_left >= 0 else ((-consult_days_left) ~ 'd overdue') }})
+          {% endif %}
+        </span>
+        {% endif %}
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr><th>Type</th><th>Ver</th><th>Status</th><th>Issued (UTC)</th><th>Consult / Published</th><th>File / Notes</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for r in reports %}
+            <tr>
+              <td><strong>{{ r.report_type }}</strong></td>
+              <td>v{{ r.version_no }}</td>
+              <td>
+                <span class="badge {{ 'bg-success' if r.status == 'Published' else ('bg-info text-dark' if r.status == 'In Consultation' else ('bg-secondary' if r.status == 'Withdrawn' else 'bg-warning text-dark')) }}">
+                  {{ r.status }}
+                </span>
+              </td>
+              <td class="small">{{ r.issued_at }}</td>
+              <td class="small">
+                {% if r.published_at %}Pub: {{ r.published_at }}{% endif %}
+                {% if r.consult_deadline %}Due: {{ r.consult_deadline }}{% endif %}
+              </td>
+              <td class="small">
+                {{ r.summary_notes or '-' }}
+                {% if r.file_path %}
+                <div><a href="/case/{{ case.investigation_id }}/reports/{{ r.report_id }}/download">Download attachment</a></div>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                {% if is_admin and r.report_type == 'Draft Final' and r.status == 'Draft' %}
+                <form method="post" action="/case/{{ case.investigation_id }}/reports/{{ r.report_id }}/consult">
+                  <button class="btn btn-sm btn-outline-primary">Send for Consultation</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-muted">No investigation reports issued yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card p-3">
+      <h6>Consultation Comment Register ({{ report_comments|length }})</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>Draft</th><th>Participant</th><th>Comment</th><th>Decision</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for c in report_comments %}
+            <tr>
+              <td class="small">{{ c.report_type }} v{{ c.version_no }}</td>
+              <td class="small"><strong>{{ c.org_short_name }}</strong><br>{{ c.person_name }}</td>
+              <td class="small">{{ c.comment_text }}<div class="text-muted">{{ c.received_at }}</div></td>
+              <td>
+                <span class="badge {{ 'bg-success' if c.decision == 'Accepted' else ('bg-info text-dark' if c.decision == 'Partly Accepted' else ('bg-secondary' if c.decision == 'Not Accepted - Appended' else 'bg-warning text-dark')) }}">
+                  {{ c.decision }}
+                </span>
+                {% if c.decided_by %}<div class="text-muted" style="font-size:0.72rem">{{ c.decided_by }}</div>{% endif %}
+              </td>
+              <td>
+                {% if can_issue_reports %}
+                <form method="post" action="/case/{{ case.investigation_id }}/comments/{{ c.comment_id }}/decide" class="d-flex gap-1">
+                  <select name="decision" class="form-select form-select-sm" style="width:155px">
+                    {% for d in comment_decisions %}
+                    <option value="{{ d }}" {{ 'selected' if c.decision == d }}>{{ d }}</option>
+                    {% endfor %}
+                  </select>
+                  <button class="btn btn-sm btn-outline-dark">Save</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-muted">No consultation comments submitted yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if active_consult and consult_open and comment_participants %}
+      <form method="post" action="/case/{{ case.investigation_id }}/reports/{{ active_consult.report_id }}/comment" class="border-top mt-3 pt-3 row g-2">
+        <div class="col-12"><label class="form-label small fw-semibold mb-0">Submit Consultation Comment (window closes {{ active_consult.consult_deadline }})</label></div>
+        <div class="col-md-5">
+          <select name="participant_id" class="form-select form-select-sm" required>
+            {% for p in comment_participants %}
+            <option value="{{ p.participant_id }}">{{ p.org_short_name }} &mdash; {{ p.person_name }} ({{ p.role }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-5">
+          <input name="comment_text" class="form-control form-control-sm" placeholder="Technical comment on Draft Final..." required>
+        </div>
+        <div class="col-md-2">
+          <button class="btn btn-primary btn-sm w-100">Submit</button>
+        </div>
+      </form>
+      {% elif active_consult and not consult_open %}
+      <div class="alert alert-warning small mt-3 mb-0">Consultation deadline ({{ active_consult.consult_deadline }}) has passed — new comments are blocked by Rule R7 (50358).</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    {% if can_issue_reports and not r8_check.has_final %}
+    <div class="card p-3 mb-3">
+      <h6>Issue Preliminary / Interim / Draft Final</h6>
+      <form method="post" action="/case/{{ case.investigation_id }}/reports/issue" enctype="multipart/form-data" class="row g-2">
+        <div class="col-12">
+          <label class="form-label small mb-1">Report Type</label>
+          <select name="report_type" class="form-select form-select-sm">
+            {% for rt in report_types %}
+            <option value="{{ rt }}">{{ rt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-1">Summary / Release Notes</label>
+          <textarea name="summary_notes" class="form-control form-control-sm" rows="2" placeholder="Optional notes..."></textarea>
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-1">Report Document (optional)</label>
+          <input type="file" name="report_file" class="form-control form-control-sm">
+        </div>
+        <div class="col-12">
+          <button class="btn btn-dark btn-sm w-100">Issue Report</button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if is_admin %}
+    <div class="card p-3">
+      <h6>Publish Final Report (Rule R8 / R9)</h6>
+      <ul class="list-unstyled small mb-3">
+        <li>{{ '✅' if r8_check.has_prelim else '❌' }} Preliminary report issued (50359)</li>
+        <li>{{ '✅' if r8_check.has_cause else '❌' }} At least 1 Cause finding recorded (50360)</li>
+        <li>{{ '✅' if r8_check.pending_comments == 0 else '❌' }} All consultation comments decided ({{ r8_check.pending_comments }} pending, 50361)</li>
+        <li>{{ '✅ Published' if r8_check.has_final else '⏳ Not yet published (max 1 Final per case)' }}</li>
+      </ul>
+      {% if not r8_check.has_final %}
+      <form method="post" action="/case/{{ case.investigation_id }}/reports/publish-final" enctype="multipart/form-data" class="row g-2">
+        <div class="col-12">
+          <textarea name="summary_notes" class="form-control form-control-sm" rows="2" placeholder="Final publication notes..."></textarea>
+        </div>
+        <div class="col-12">
+          <input type="file" name="report_file" class="form-control form-control-sm">
+        </div>
+        <div class="col-12">
+          <button class="btn btn-success btn-sm w-100">Publish Final Report</button>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>

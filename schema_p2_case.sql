@@ -203,3 +203,59 @@ GO
 
 PRINT 'schema_p2_case.sql (B15 + B16) done.';
 GO
+
+/* ---------- B18: REPORTS & CONSULTATION ---------- */
+
+-- What: versioned investigation reports (Preliminary, Interim Statement, Draft Final, Final).
+-- Why:  Annex 13 tracks report versions across consultation rounds; published Preliminary/Interim/Final reports feed
+--       pub.v_published_reports (Member A). Filtered unique index ux_one_final_published enforces Rule R9 (one published Final per case).
+-- Who:  Member B (B18)
+-- Types: report_type VARCHAR(20) fits 'Interim Statement' (17); status VARCHAR(20) fits 'In Consultation' (15);
+--        consult_deadline DATE (day precision for 60-day comment deadline); sha256 BINARY(32) for file integrity hash.
+IF OBJECT_ID('inv.Report', 'U') IS NULL
+CREATE TABLE inv.Report (
+  report_id        INT IDENTITY(1,1) CONSTRAINT pk_report PRIMARY KEY,
+  investigation_id INT           NOT NULL CONSTRAINT fk_report_case REFERENCES dbo.Investigation(investigation_id),
+  report_type      VARCHAR(20)   NOT NULL,
+  version_no       INT           NOT NULL,
+  status           VARCHAR(20)   NOT NULL CONSTRAINT df_report_status DEFAULT 'Draft',
+  issued_at        DATETIME2(0)  NOT NULL CONSTRAINT df_report_issued DEFAULT SYSUTCDATETIME(),
+  consult_deadline DATE          NULL,
+  published_at     DATETIME2(0)  NULL,
+  file_path        VARCHAR(300)  NULL,
+  sha256           BINARY(32)    NULL,
+  summary_notes    VARCHAR(1000) NULL,
+  CONSTRAINT uq_report_case_type_ver UNIQUE (investigation_id, report_type, version_no),
+  CONSTRAINT ck_report_type          CHECK (report_type IN ('Preliminary','Interim Statement','Draft Final','Final')),
+  CONSTRAINT ck_report_ver_pos       CHECK (version_no > 0),
+  CONSTRAINT ck_report_status        CHECK (status IN ('Draft','In Consultation','Published','Withdrawn')),
+  CONSTRAINT ck_report_published_at  CHECK (status <> 'Published' OR published_at IS NOT NULL)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ux_one_final_published' AND object_id = OBJECT_ID('inv.Report'))
+  CREATE UNIQUE INDEX ux_one_final_published
+      ON inv.Report(investigation_id)
+   WHERE report_type = 'Final' AND status = 'Published';   -- Rule R9: only one published Final report per case
+GO
+
+-- What: comments submitted by participating States/organisations during Draft Final consultation, and the IIC's decision.
+-- Why:  Annex 13 §6.3 gives States 60 days to comment on the Draft Final; comments not accepted are appended to the Final report.
+--       trg_comment_window (Rule R7) blocks comments after consult_deadline.
+-- Who:  Member B (B18)
+-- Types: comment_text NVARCHAR(2000) supports international comments; decision VARCHAR(30) fits 'Not Accepted - Appended'.
+IF OBJECT_ID('inv.Report_Comment', 'U') IS NULL
+CREATE TABLE inv.Report_Comment (
+  comment_id     INT IDENTITY(1,1) CONSTRAINT pk_report_comment PRIMARY KEY,
+  report_id      INT            NOT NULL CONSTRAINT fk_comment_report      REFERENCES inv.Report(report_id),
+  participant_id INT            NOT NULL CONSTRAINT fk_comment_participant REFERENCES inv.Case_Participant(participant_id),
+  received_at    DATETIME2(0)   NOT NULL CONSTRAINT df_comment_received    DEFAULT SYSUTCDATETIME(),
+  comment_text   NVARCHAR(2000) NOT NULL,
+  decision       VARCHAR(30)    NOT NULL CONSTRAINT df_comment_decision    DEFAULT 'Pending',
+  decided_by     VARCHAR(100)   NULL,
+  decided_at     DATETIME2(0)   NULL,
+  CONSTRAINT ck_comment_decision CHECK (decision IN ('Pending','Accepted','Partly Accepted','Not Accepted - Appended'))
+);
+GO
+
+PRINT 'schema_p2_case.sql (B15 + B16 + B18) done.';
+GO

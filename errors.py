@@ -54,6 +54,13 @@ ERROR_MESSAGES = {
     50352: "Cannot open or update case (incident not triaged to Investigate, case already exists, or record missing).",
     50353: "An Adviser must be linked to an Accredited Representative on the same case.",
     50354: "This role can only be appointed for an organisation notified on this case.",
+    50355: "An Interim Statement can only be issued after 12 months from the occurrence date.",
+    50356: "Only a Draft Final report in Draft status can be sent for consultation.",
+    50357: "Comment or participant does not belong to this case's consultation report.",
+    50358: "Consultation comment window is closed — comments cannot be submitted after the deadline.",
+    50359: "Cannot publish Final report: a Preliminary report must be issued first.",
+    50360: "Cannot publish Final report: at least one Cause finding must be recorded.",
+    50361: "Cannot publish Final report: all consultation comments must have a decision first.",
 }
 
 

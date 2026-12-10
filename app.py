@@ -358,6 +358,8 @@ import icao_routes
 icao_routes.register(app, PERMS)
 import public_routes
 public_routes.register(app, PERMS)
+import report_routes
+report_routes.register(app, PERMS)
 
 if __name__ == "__main__":
     app.run(debug=True)

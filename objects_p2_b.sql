@@ -595,5 +595,315 @@ SELECT v.investigation_id,
  WHERE i.is_deleted = 0;
 GO
 
+/* ============================================================================
+   B18: REPORTS & CONSULTATION
+   ============================================================================ */
+
+-- What: returns 1 if an investigation case is in the CLOSED stage (read-only archive), else 0.
+-- Why:  Contract D12 -> Member A (A's closed-case lock triggers on Evidence_Item, Custody_Transfer, and Finding call this)
+--       and used by Member B's lock triggers on Report, Report_Comment, and Case_Participant (Rule R10).
+-- Who:  Member B (B18)
+CREATE OR ALTER FUNCTION inv.fn_CaseIsClosed (@investigation_id INT)
+RETURNS BIT
+AS
+BEGIN
+    IF @investigation_id IS NULL RETURN 0;
+    IF EXISTS (SELECT 1 FROM dbo.Investigation WHERE investigation_id = @investigation_id AND current_stage = 'CLOSED')
+        RETURN 1;
+    RETURN 0;
+END;
+GO
+
+-- What: issues a new versioned report (Preliminary, Interim Statement, Draft Final, or Final draft).
+-- Why:  computes next version_no safely inside a transaction (UPDLOCK); blocks Interim Statements before 12 months (50355);
+--       withdraws any older 'In Consultation' Draft Final when a new Draft Final version is issued;
+--       advances EVIDENCE -> PRELIM or ANALYSIS/CONSULT -> DRAFT via sp_AdvanceStage when applicable.
+-- Who:  Member B (B18)
+CREATE OR ALTER PROCEDURE inv.sp_IssueReport
+    @investigation_id INT,
+    @report_type      VARCHAR(20),
+    @file_path        VARCHAR(300) = NULL,
+    @sha256           BINARY(32) = NULL,
+    @summary_notes    VARCHAR(1000) = NULL,
+    @issued_at        DATETIME2(0) = NULL,
+    @report_id        INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @inc_date DATE, @stage VARCHAR(16), @ver INT, @status VARCHAR(20), @pub_at DATETIME2(0), @final_days INT;
+    BEGIN TRY
+        BEGIN TRAN;
+
+        SELECT @inc_date = i.incident_date, @stage = v.current_stage
+          FROM dbo.Investigation v WITH (UPDLOCK, HOLDLOCK)
+          JOIN dbo.Incident i ON i.incident_id = v.incident_id
+         WHERE v.investigation_id = @investigation_id;
+
+        IF @inc_date IS NULL
+            THROW 50352, 'Investigation case not found.', 1;
+        IF @stage = 'CLOSED'
+            THROW 50352, 'Cannot issue reports on a closed case.', 1;
+
+        SET @issued_at = COALESCE(@issued_at, SYSUTCDATETIME());
+        SELECT @final_days = COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'FINAL_DAYS'), 365);
+
+        IF @report_type = 'Interim Statement'
+           AND DATEDIFF(day, @inc_date, CAST(@issued_at AS DATE)) < @final_days
+            THROW 50355, 'Interim Statement is only permitted once 12 months have passed since the occurrence.', 1;
+
+        IF @report_type = 'Draft Final'
+            UPDATE inv.Report
+               SET status = 'Withdrawn'
+             WHERE investigation_id = @investigation_id
+               AND report_type = 'Draft Final'
+               AND status = 'In Consultation';
+
+        SELECT @ver = COALESCE(MAX(version_no), 0) + 1
+          FROM inv.Report WITH (UPDLOCK, HOLDLOCK)
+         WHERE investigation_id = @investigation_id AND report_type = @report_type;
+
+        IF @report_type IN ('Preliminary', 'Interim Statement')
+        BEGIN
+            SET @status = 'Published';
+            SET @pub_at = @issued_at;
+        END
+        ELSE
+        BEGIN
+            SET @status = 'Draft';
+            SET @pub_at = NULL;
+        END
+
+        INSERT INTO inv.Report (investigation_id, report_type, version_no, status, issued_at, published_at, file_path, sha256, summary_notes)
+        VALUES (@investigation_id, @report_type, @ver, @status, @issued_at, @pub_at, @file_path, @sha256, @summary_notes);
+
+        SET @report_id = CAST(SCOPE_IDENTITY() AS INT);
+
+        IF @report_type = 'Preliminary' AND @stage = 'EVIDENCE'
+            EXEC inv.sp_AdvanceStage @investigation_id = @investigation_id, @to_stage = 'PRELIM',
+                 @user_role = 'Investigator', @note = 'Preliminary report issued', @changed_at = @issued_at;
+        ELSE IF @report_type = 'Draft Final' AND @stage IN ('ANALYSIS', 'CONSULT')
+            EXEC inv.sp_AdvanceStage @investigation_id = @investigation_id, @to_stage = 'DRAFT',
+                 @user_role = 'Investigator', @note = 'Draft Final report issued', @changed_at = @issued_at;
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- What: sends a Draft Final report to participating States for the Annex 13 consultation period (default 60 days).
+-- Why:  only Draft Final reports in Draft status may enter consultation (50356); sets consult_deadline from ref.Rule_Setting,
+--       moves DRAFT -> CONSULT, and notifies every participant user in dbo.Notification.
+-- Who:  Member B (B18)
+CREATE OR ALTER PROCEDURE inv.sp_SendForConsultation
+    @report_id    INT,
+    @consult_days INT = NULL,
+    @deadline     DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @inv_id INT, @rtype VARCHAR(20), @st VARCHAR(20), @stage VARCHAR(16), @days INT, @cno VARCHAR(16);
+    BEGIN TRY
+        BEGIN TRAN;
+
+        SELECT @inv_id = r.investigation_id, @rtype = r.report_type, @st = r.status,
+               @stage = v.current_stage, @cno = v.case_number
+          FROM inv.Report r WITH (UPDLOCK, HOLDLOCK)
+          JOIN dbo.Investigation v ON v.investigation_id = r.investigation_id
+         WHERE r.report_id = @report_id;
+
+        IF @inv_id IS NULL
+            THROW 50356, 'Report not found.', 1;
+        IF @rtype <> 'Draft Final' OR @st <> 'Draft'
+            THROW 50356, 'Only a Draft Final report in Draft status can be sent for consultation.', 1;
+
+        SELECT @days = COALESCE(@consult_days, (SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'COMMENT_DAYS'), 60);
+        SET @deadline = COALESCE(@deadline, DATEADD(day, @days, CAST(GETDATE() AS DATE)));
+
+        UPDATE inv.Report
+           SET status = 'In Consultation',
+               consult_deadline = @deadline
+         WHERE report_id = @report_id;
+
+        IF @stage = 'DRAFT'
+            EXEC inv.sp_AdvanceStage @investigation_id = @inv_id, @to_stage = 'CONSULT',
+                 @user_role = 'Admin', @note = 'Draft Final sent to participating States for consultation';
+
+        INSERT INTO dbo.Notification (user_id, type, title, body, link_url, related_table, related_id)
+        SELECT DISTINCT u.user_id,
+               'Consultation',
+               LEFT('Consultation open: ' + COALESCE(@cno, 'Case #' + CAST(@inv_id AS VARCHAR(12))), 120),
+               LEFT('Draft Final report open for comments until ' + CONVERT(VARCHAR(10), @deadline, 23) + '.', 500),
+               '/case/' + CAST(@inv_id AS VARCHAR(12)) + '?tab=reports',
+               'Report',
+               @report_id
+          FROM inv.Case_Participant p
+          JOIN dbo.Users u ON u.user_id = p.user_id AND u.is_active = 1
+         WHERE p.investigation_id = @inv_id;
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- What: records a participating State/organisation comment on a consultation report.
+-- Why:  verifies the participant belongs to the same case as the report (50357); deadline enforcement lives in
+--       trg_comment_window so even direct INSERTs obey Rule R7.
+-- Who:  Member B (B18)
+CREATE OR ALTER PROCEDURE inv.sp_AddReportComment
+    @report_id      INT,
+    @participant_id INT,
+    @text           NVARCHAR(2000),
+    @received_at    DATETIME2(0) = NULL,
+    @comment_id     INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @r_inv INT, @p_inv INT;
+    SELECT @r_inv = investigation_id FROM inv.Report WHERE report_id = @report_id;
+    SELECT @p_inv = investigation_id FROM inv.Case_Participant WHERE participant_id = @participant_id;
+
+    IF @r_inv IS NULL OR @p_inv IS NULL OR @r_inv <> @p_inv
+        THROW 50357, 'Participant does not belong to the same case as this report.', 1;
+    IF LEN(LTRIM(RTRIM(ISNULL(@text, N'')))) = 0
+        THROW 50357, 'Comment text cannot be empty.', 1;
+
+    INSERT INTO inv.Report_Comment (report_id, participant_id, received_at, comment_text)
+    VALUES (@report_id, @participant_id, COALESCE(@received_at, SYSUTCDATETIME()), LTRIM(RTRIM(@text)));
+
+    SET @comment_id = CAST(SCOPE_IDENTITY() AS INT);
+END;
+GO
+
+-- What: enforces Rule R7 — consultation comments are accepted ONLY while the report is In Consultation and on/before consult_deadline.
+-- Why:  implemented as a trigger so direct SQL inserts or app calls cannot backdoor late comments after the 60-day window.
+-- Who:  Member B (B18)
+CREATE OR ALTER TRIGGER inv.trg_comment_window ON inv.Report_Comment AFTER INSERT AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (
+        SELECT 1
+          FROM inserted i
+          JOIN inv.Report r ON r.report_id = i.report_id
+         WHERE r.status <> 'In Consultation'
+            OR r.consult_deadline IS NULL
+            OR CAST(i.received_at AS DATE) > r.consult_deadline)
+    BEGIN
+        ROLLBACK TRANSACTION;
+        THROW 50358, 'Consultation comment window is closed or deadline has passed (Rule R7).', 1;
+    END
+END;
+GO
+
+-- What: records the investigating authority's decision on a consultation comment (Accepted, Partly Accepted, Not Accepted - Appended).
+-- Why:  every comment on the latest Draft Final must be decided before sp_PublishFinalReport allows publication (Rule R8).
+-- Who:  Member B (B18)
+CREATE OR ALTER PROCEDURE inv.sp_DecideComment
+    @comment_id INT,
+    @decision   VARCHAR(30),
+    @user       VARCHAR(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM inv.Report_Comment WHERE comment_id = @comment_id)
+        THROW 50357, 'Consultation comment not found.', 1;
+
+    UPDATE inv.Report_Comment
+       SET decision   = @decision,
+           decided_by = COALESCE(NULLIF(LTRIM(RTRIM(@user)), ''), CAST(SESSION_CONTEXT(N'app_user') AS VARCHAR(100)), SUSER_SNAME()),
+           decided_at = SYSUTCDATETIME()
+     WHERE comment_id = @comment_id;
+END;
+GO
+
+-- What: publishes the official Final Report after checking all Rule R8 preconditions.
+-- Why:  enforces R8: (1) Preliminary report exists (50359), (2) >= 1 Cause finding exists (50360), (3) no Pending
+--       comments remain on the latest Draft Final (50361). Filtered unique index ux_one_final_published enforces R9.
+--       Advances CONSULT -> FINAL and stamps Investigation.end_date (which closes dbo.Incident via trg_investigation_close).
+-- Who:  Member B (B18)
+CREATE OR ALTER PROCEDURE inv.sp_PublishFinalReport
+    @investigation_id INT,
+    @file_path        VARCHAR(300) = NULL,
+    @sha256           BINARY(32) = NULL,
+    @summary_notes    VARCHAR(1000) = NULL,
+    @published_at     DATETIME2(0) = NULL,
+    @report_id        INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @stage VARCHAR(16), @start_date DATE, @last_draft_id INT, @pub_date DATE, @ver INT;
+    BEGIN TRY
+        BEGIN TRAN;
+
+        SELECT @stage = current_stage, @start_date = start_date
+          FROM dbo.Investigation WITH (UPDLOCK, HOLDLOCK)
+         WHERE investigation_id = @investigation_id;
+
+        IF @start_date IS NULL
+            THROW 50352, 'Investigation case not found.', 1;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM inv.Report
+             WHERE investigation_id = @investigation_id AND report_type = 'Preliminary' AND status = 'Published')
+            THROW 50359, 'Cannot publish Final report: a Preliminary report must be issued first (Rule R8).', 1;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM inv.Finding
+             WHERE investigation_id = @investigation_id AND finding_type = 'Cause')
+            THROW 50360, 'Cannot publish Final report: at least one Cause finding must be recorded (Rule R8).', 1;
+
+        SELECT TOP (1) @last_draft_id = report_id
+          FROM inv.Report
+         WHERE investigation_id = @investigation_id AND report_type = 'Draft Final'
+         ORDER BY version_no DESC, report_id DESC;
+
+        IF @last_draft_id IS NOT NULL
+           AND EXISTS (SELECT 1 FROM inv.Report_Comment WHERE report_id = @last_draft_id AND decision = 'Pending')
+            THROW 50361, 'Cannot publish Final report: pending consultation comments must be decided first (Rule R8).', 1;
+
+        SET @published_at = COALESCE(@published_at, SYSUTCDATETIME());
+        SET @pub_date = CAST(@published_at AS DATE);
+        IF @pub_date < @start_date SET @pub_date = @start_date;
+
+        IF @last_draft_id IS NOT NULL
+            UPDATE inv.Report SET status = 'Published', published_at = COALESCE(published_at, @published_at)
+             WHERE report_id = @last_draft_id AND status = 'In Consultation';
+
+        SELECT @ver = COALESCE(MAX(version_no), 0) + 1
+          FROM inv.Report WITH (UPDLOCK, HOLDLOCK)
+         WHERE investigation_id = @investigation_id AND report_type = 'Final';
+
+        INSERT INTO inv.Report (investigation_id, report_type, version_no, status, issued_at, published_at, file_path, sha256, summary_notes)
+        VALUES (@investigation_id, 'Final', @ver, 'Published', @published_at, @published_at, @file_path, @sha256, @summary_notes);
+
+        SET @report_id = CAST(SCOPE_IDENTITY() AS INT);
+
+        IF @stage = 'CONSULT'
+            EXEC inv.sp_AdvanceStage @investigation_id = @investigation_id, @to_stage = 'FINAL',
+                 @user_role = 'Admin', @note = 'Final report published', @changed_at = @published_at;
+
+        UPDATE dbo.Investigation
+           SET end_date = COALESCE(end_date, @pub_date)
+         WHERE investigation_id = @investigation_id;
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+
 PRINT 'objects_p2_b.sql done.';
 GO

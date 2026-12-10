@@ -89,17 +89,22 @@ def test_case_open_advance_notices_and_participants_flow(app):
 
     conn = db.conn()
     cur = conn.cursor()
-    cur.execute("""SET NOCOUNT ON;
-                   INSERT INTO dbo.Incident
-                     (aircraft_id, incident_date, location, phase_of_flight, severity,
-                      fatalities, injuries, status, description, occurrence_class, triage_decision)
-                   VALUES (?, '2026-03-01', 'Pytest B17 Temp', 'Approach', 'Fatal',
-                           1, 0, 'Open', 'Pytest B17 end-to-end case flow', 'Accident', 'Investigate');
-                   SELECT CAST(SCOPE_IDENTITY() AS INT);""", pk_airbus["aircraft_id"])
-    inc_id = cur.fetchone()[0]
-    conn.commit()
-    cur.close()
-    conn.close()
+    try:
+        cur.execute("""SET NOCOUNT ON;
+                       DECLARE @d DATE = DATEADD(day, -ABS(CHECKSUM(NEWID())) % 3000, '2026-03-01');
+                       WHILE EXISTS (SELECT 1 FROM dbo.Incident WHERE aircraft_id = ? AND incident_date = @d AND phase_of_flight = 'Approach')
+                           SET @d = DATEADD(day, -1, @d);
+                       INSERT INTO dbo.Incident
+                         (aircraft_id, incident_date, location, phase_of_flight, severity,
+                          fatalities, injuries, status, description, occurrence_class, triage_decision)
+                       VALUES (?, @d, 'Pytest B17 Temp', 'Approach', 'Fatal',
+                               1, 0, 'Open', 'Pytest B17 end-to-end case flow', 'Accident', 'Investigate');
+                       SELECT CAST(SCOPE_IDENTITY() AS INT);""", pk_airbus["aircraft_id"], pk_airbus["aircraft_id"])
+        inc_id = cur.fetchone()[0]
+        conn.commit()
+    finally:
+        cur.close()
+        conn.close()
 
     cid = None
     try:

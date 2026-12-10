@@ -289,6 +289,9 @@ def case_workspace(cid):
         elif tab == "findings" and slots["findings"]:
             import evidence_routes
             extra_ctx.update(evidence_routes.get_findings_tab_context(cid))
+        elif tab == "reports" and slots["reports"]:
+            import report_routes
+            extra_ctx.update(report_routes.get_reports_tab_context(cid))
         elif tab == "icao" and slots["icao"]:
             import icao_routes
             extra_ctx.update(icao_routes.get_icao_tab_context(cid))

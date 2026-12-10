@@ -104,3 +104,29 @@ GO
 
 PRINT 'alter_p2_b.sql (B15 part) done.';
 GO
+
+/* ---------- B18 / B19 / A18: Notification types ---------- */
+
+-- What: extend ck_notification_type on dbo.Notification for Phase 2 alerts (Deadline, Consultation, RecReply, NewNotification).
+-- Why:  A18 (NewNotification) and B18/B19 (Consultation, Deadline, RecReply) insert into the shared Phase 1 Notification table.
+-- Who:  Member B (B18/B19)
+IF OBJECT_ID('dbo.ck_notification_type', 'C') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM sys.check_constraints
+        WHERE name = 'ck_notification_type'
+          AND parent_object_id = OBJECT_ID('dbo.Notification')
+          AND definition LIKE '%NewNotification%'
+          AND definition LIKE '%Consultation%'
+          AND definition LIKE '%Deadline%'
+          AND definition LIKE '%RecReply%')
+BEGIN
+    ALTER TABLE dbo.Notification DROP CONSTRAINT ck_notification_type;
+END
+GO
+IF OBJECT_ID('dbo.ck_notification_type', 'C') IS NULL
+BEGIN
+    ALTER TABLE dbo.Notification ADD CONSTRAINT ck_notification_type
+        CHECK (type IN ('OverdueRec','NewIncident','NewInvest','InvestClosed','Message','System',
+                        'Deadline','Consultation','RecReply','NewNotification'));
+END
+GO
