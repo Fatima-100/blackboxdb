@@ -63,14 +63,27 @@ def test_timeline_and_role_dashboards(app):
                         WHERE al.country = 'Pakistan' AND t.manufacturer = 'Airbus'
                         ORDER BY a.aircraft_id""")
         ac_id = cur.fetchone()[0]
-        cur.execute("SELECT TOP 1 investigator_id FROM dbo.Investigator ORDER BY investigator_id")
-        lead_id = cur.fetchone()[0]
-
         pw = generate_password_hash("TestPass1!", method="pbkdf2:sha256")
+        cur.execute("""SELECT TOP 1 investigator_id
+                         FROM dbo.Investigator
+                        WHERE investigator_id NOT IN (
+                            SELECT investigator_id FROM dbo.Users
+                             WHERE investigator_id IS NOT NULL AND username <> 'pytest_b21_inv'
+                        )
+                        ORDER BY investigator_id""")
+        row_free = cur.fetchone()
+        if row_free:
+            inv_link_id = row_free[0]
+            lead_id = inv_link_id
+            inv_uid = _upsert_user(cur, "pytest_b21_inv", "B21 Investigator", "Investigator", pw, investigator_id=inv_link_id)
+            inv_uname = "pytest_b21_inv"
+        else:
+            cur.execute("SELECT TOP 1 user_id, username, investigator_id FROM dbo.Users WHERE role='Investigator' AND investigator_id IS NOT NULL AND is_active=1 ORDER BY user_id")
+            inv_uid, inv_uname, lead_id = cur.fetchone()
+
         rep_uid = _upsert_user(cur, "pytest_b21_rep", "B21 BEA Rep", "ForeignRep", pw, org_id=bea)
         other_uid = _upsert_user(cur, "pytest_b21_other", "B21 NTSB Rep", "ForeignRep", pw, org_id=ntsb)
         reg_uid = _upsert_user(cur, "pytest_b21_reg", "B21 PCAA Reg", "Regulator", pw, org_id=pcaa)
-        inv_uid = _upsert_user(cur, "pytest_b21_inv", "B21 Investigator", "Investigator", pw, investigator_id=lead_id)
 
         # Pick unique incident date so repeated pytest runs never clash with uq_incident
         cur.execute("""SET NOCOUNT ON;
@@ -204,7 +217,7 @@ def test_timeline_and_role_dashboards(app):
         assert r_adm_home.status_code == 200
         assert "Annex 13 Cases by Stage" in r_adm_home.get_data(as_text=True)
 
-        inv_client = make_client(app, role="Investigator", user_id=inv_uid, username="pytest_b21_inv")
+        inv_client = make_client(app, role="Investigator", user_id=inv_uid, username=inv_uname)
         r_inv_home = inv_client.get("/home")
         assert r_inv_home.status_code == 200
         assert "Next Annex 13 Deadlines" in r_inv_home.get_data(as_text=True)

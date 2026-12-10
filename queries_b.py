@@ -346,6 +346,108 @@ SELECT yr, yearly_fatalities,
   FROM y
  ORDER BY yr;""",
     },
+    {
+        "id": "Q51",
+        "clause": "ROLLUP, GROUPING()",
+        "question": "Recommendations by addressee type and reply status",
+        "why": "Rolls up open and answered safety recommendations across CAA regulators, operators, and manufacturers.",
+        "sql": """WITH rec_base AS (
+    SELECT COALESCE(o.org_type, 'Operator') AS addressee_type,
+           CASE WHEN EXISTS (SELECT 1 FROM inv.Recommendation_Response rr WHERE rr.rec_id = r.rec_id)
+                THEN 'Replied' ELSE 'Awaiting Reply' END AS reply_status
+      FROM dbo.Safety_Recommendation r
+      LEFT JOIN ref.Organization o ON o.org_id = r.addressee_org_id
+)
+SELECT CASE WHEN GROUPING(addressee_type) = 1 THEN 'ALL TYPES' ELSE addressee_type END AS addressee_type,
+       CASE WHEN GROUPING(reply_status) = 1 THEN 'ALL STATUSES' ELSE reply_status END AS reply_status,
+       COUNT(*) AS rec_count
+  FROM rec_base
+ GROUP BY ROLLUP (addressee_type, reply_status)
+ ORDER BY GROUPING(addressee_type), addressee_type, GROUPING(reply_status), reply_status;""",
+    },
+    {
+        "id": "Q52",
+        "clause": "LEFT JOIN ... IS NULL, HAVING",
+        "question": "Findings with the number of supporting evidence items, only those with none",
+        "why": "Flags unsupported findings or causes that lack linked evidence items before Final Report publication.",
+        "sql": """SELECT v.case_number, f.finding_id, f.finding_no, f.finding_type, f.text,
+       COUNT(fe.item_id) AS evidence_count
+  FROM inv.Finding f
+  JOIN dbo.Investigation v          ON v.investigation_id = f.investigation_id
+  LEFT JOIN inv.Finding_Evidence fe ON fe.finding_id      = f.finding_id
+ WHERE fe.item_id IS NULL
+ GROUP BY v.case_number, f.finding_id, f.finding_no, f.finding_type, f.text
+HAVING COUNT(fe.item_id) = 0
+ ORDER BY v.case_number, f.finding_no;""",
+    },
+    {
+        "id": "Q53",
+        "clause": "FOR JSON PATH",
+        "question": "ICAO ADREP JSON summary for one Annex 13 case",
+        "why": "Builds structured nested ADREP JSON (occurrence, aircraft, operator, findings) directly inside SQL Server.",
+        "sql": """SELECT CAST((
+  SELECT TOP 1
+         v.case_number AS [caseNumber],
+         v.current_stage AS [stage],
+         i.incident_date AS [occurrence.date],
+         i.occurrence_class AS [occurrence.class],
+         i.category_code AS [occurrence.cicttCategory],
+         i.location AS [occurrence.location],
+         i.fatalities AS [occurrence.fatalities],
+         a.registration_no AS [aircraft.registration],
+         t.manufacturer + ' ' + t.model AS [aircraft.type],
+         t.mtow_kg AS [aircraft.mtowKg],
+         al.name AS [operator.name],
+         (SELECT f.finding_no AS [no], f.finding_type AS [type], f.text
+            FROM inv.Finding f
+           WHERE f.investigation_id = v.investigation_id
+           ORDER BY f.finding_no
+             FOR JSON PATH) AS [findings]
+    FROM dbo.Investigation v
+    JOIN dbo.Incident i      ON i.incident_id = v.incident_id
+    JOIN dbo.Aircraft a      ON a.aircraft_id = i.aircraft_id
+    JOIN dbo.Aircraft_Type t ON t.type_id     = a.type_id
+    JOIN dbo.Airline al      ON al.airline_id = a.airline_id
+   WHERE v.case_number IS NOT NULL
+   ORDER BY v.investigation_id DESC
+     FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+) AS NVARCHAR(MAX)) AS adrep_json;""",
+    },
+    {
+        "id": "Q54",
+        "clause": "JOIN 3 tables, HAVING",
+        "question": "Organisations involved in one or more Annex 13 cases, by State",
+        "why": "Summarises international investigation cooperation across participating States and technical bodies.",
+        "sql": """SELECT s.iso2, s.name AS state_name, o.short_name, o.name AS org_name, o.org_type,
+       COUNT(DISTINCT cp.investigation_id) AS case_count
+  FROM inv.Case_Participant cp
+  JOIN ref.Organization o ON o.org_id   = cp.org_id
+  JOIN ref.State s        ON s.state_id = o.state_id
+ GROUP BY s.iso2, s.name, o.short_name, o.name, o.org_type
+HAVING COUNT(DISTINCT cp.investigation_id) >= 1
+ ORDER BY case_count DESC, s.name, o.short_name;""",
+    },
+    {
+        "id": "Q55",
+        "clause": "SUM(CASE...), NULLIF, RANK()",
+        "question": "Draft consultation comment acceptance rate per participating State",
+        "why": "Tracks State consultation outcomes transparently and prevents division by zero with NULLIF.",
+        "sql": """WITH by_state AS (
+    SELECT s.iso2, s.name AS state_name,
+           COUNT(*) AS total_comments,
+           SUM(CASE WHEN rc.decision IN ('Accepted', 'Partly Accepted') THEN 1 ELSE 0 END) AS accepted_comments
+      FROM inv.Report_Comment rc
+      JOIN inv.Case_Participant cp ON cp.participant_id = rc.participant_id
+      JOIN ref.Organization o      ON o.org_id          = cp.org_id
+      JOIN ref.State s             ON s.state_id        = o.state_id
+     GROUP BY s.iso2, s.name
+)
+SELECT iso2, state_name, total_comments, accepted_comments,
+       CAST(100.0 * accepted_comments / NULLIF(total_comments, 0) AS DECIMAL(5,1)) AS acceptance_pct,
+       RANK() OVER (ORDER BY 1.0 * accepted_comments / NULLIF(total_comments, 0) DESC, total_comments DESC) AS acceptance_rank
+  FROM by_state
+ ORDER BY acceptance_rank, state_name;""",
+    },
 ]
 
 BY_ID = {q["id"]: q for q in QUERIES}
