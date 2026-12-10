@@ -1,0 +1,86 @@
+<div class="alert alert-info small mb-3">
+  <b>Annex 13 Note:</b> <i>ICAO does not investigate. The investigating State sends this through ECCAIRS/ADREP.</i>
+  BlackBox DB determines required reports from <code>ref.Rule_Setting</code> MTOW thresholds and generates a coded JSON export with <code>FOR JSON PATH</code> + SHA-256 integrity hash.
+</div>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header"><b>Required ICAO Reports (from <code>inv.fn_ICAOReportRequired</code>)</b></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr><th>Report Kind</th><th>Annex 13 Trigger / Reason</th><th>Latest Status</th><th class="text-end">Action</th></tr>
+      </thead>
+      <tbody>
+      {% for r in icao_required %}
+        {% set latest = icao_latest.get(r.report_kind) %}
+        <tr>
+          <td><b>{{ r.report_kind }}</b></td>
+          <td>{{ r.reason }}</td>
+          <td>
+            {% if latest %}
+              <span class="badge {{ 'bg-success' if latest.status=='Sent' else 'bg-warning text-dark' }}">{{ latest.status }}</span>
+              <div class="text-muted" style="font-size:.75rem">{{ latest.generated_at.strftime('%Y-%m-%d %H:%M UTC') if latest.generated_at else '' }}</div>
+            {% else %}
+              <span class="badge bg-secondary">Not generated</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <form method="post" action="/case/{{ inv_id }}/icao/generate" class="d-inline">
+              <input type="hidden" name="report_kind" value="{{ r.report_kind }}">
+              <button class="btn btn-sm btn-primary" type="submit">Generate JSON</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="text-center text-muted py-3">No mandatory ICAO reports required for this occurrence class / MTOW.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card shadow-sm">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <b>Generated ICAO Submissions ({{ icao_submissions|length }})</b>
+    <form method="post" action="/case/{{ inv_id }}/icao/generate" class="d-flex gap-2">
+      <select class="form-select form-select-sm" name="report_kind" style="width:auto">
+        <option value="Notification">Notification</option>
+        <option value="Preliminary">Preliminary</option>
+        <option value="ADREP Data Report">ADREP Data Report</option>
+        <option value="Final Report">Final Report</option>
+      </select>
+      <button class="btn btn-sm btn-outline-dark" type="submit">Generate</button>
+    </form>
+  </div>
+  <div class="card-body">
+    {% for s in icao_submissions %}
+      <div class="border rounded p-3 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <b>#{{ s.submission_id }} &mdash; {{ s.report_kind }}</b>
+            <span class="badge ms-1 {{ 'bg-success' if s.status=='Sent' else 'bg-warning text-dark' }}">{{ s.status }}</span>
+          </div>
+          <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" href="/case/{{ inv_id }}/icao/{{ s.submission_id }}/download">Download .json</a>
+            {% if is_admin and s.status != 'Sent' %}
+              <form method="post" action="/case/{{ inv_id }}/icao/{{ s.submission_id }}/send" class="d-inline">
+                <button class="btn btn-sm btn-success" type="submit">Mark as Sent</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+        <div class="small text-muted mb-2">
+          Generated: {{ s.generated_at }}
+          {% if s.sent_at %} &middot; Sent: <b>{{ s.sent_at }}</b> by {{ s.sent_by }}{% endif %}<br>
+          SHA-256: <code>{{ s.sha256_hex }}</code>
+        </div>
+        <details>
+          <summary class="small text-primary" style="cursor:pointer">Preview ADREP JSON payload</summary>
+          <pre class="bg-light border rounded p-2 mt-2 small mb-0" style="max-height:300px;overflow:auto">{{ s.pretty_json }}</pre>
+        </details>
+      </div>
+    {% else %}
+      <div class="text-muted small">No ICAO JSON submissions generated for this case yet.</div>
+    {% endfor %}
+  </div>
+</div>

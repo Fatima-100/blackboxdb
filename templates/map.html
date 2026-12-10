@@ -21,7 +21,7 @@
       <label class="form-label small fw-semibold mb-1" for="f-to">To year</label>
       <input type="number" id="f-to" class="form-control form-control-sm" min="1930" max="{{ cur_year }}" value="{{ cur_year }}">
     </div>
-    <div class="col-md-3">
+    <div class="col-md-2">
       <label class="form-label small fw-semibold mb-1" for="f-airline">Airline</label>
       <select id="f-airline" class="form-select form-select-sm" {{ 'disabled' if locked_airline }}>
         {% if not locked_airline %}<option value="">All airlines</option>{% endif %}
@@ -30,7 +30,16 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-3">
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1" for="f-class">Occurrence Class</label>
+      <select id="f-class" class="form-select form-select-sm">
+        <option value="">All classes</option>
+        <option value="Accident">Accident</option>
+        <option value="Serious Incident">Serious Incident</option>
+        <option value="Incident">Incident</option>
+      </select>
+    </div>
+    <div class="col-md-2">
       <div class="form-label small fw-semibold mb-1">Severity</div>
       <div class="d-flex flex-wrap gap-2">
         <label class="form-check-label small"><input class="form-check-input sev-cb" type="checkbox" value="Minor" checked> <span class="badge" style="background:#198754">Minor</span></label>
@@ -123,6 +132,7 @@ function initMap(){
   document.getElementById('f-from').addEventListener('change', loadPoints);
   document.getElementById('f-to').addEventListener('change', loadPoints);
   document.getElementById('f-airline').addEventListener('change', loadPoints);
+  document.getElementById('f-class').addEventListener('change', loadPoints);
   document.querySelectorAll('.sev-cb').forEach(function(cb){ cb.addEventListener('change', loadPoints); });
 
   document.getElementById('btn-fit').addEventListener('click', fitToResults);
@@ -157,6 +167,8 @@ function loadPoints(){
   });
   var al = document.getElementById('f-airline').value;
   if (al) p.set('airline_id', al);
+  var oc = document.getElementById('f-class') ? document.getElementById('f-class').value : '';
+  if (oc) p.set('occurrence_class', oc);
 
   fetch('/api/map?' + p.toString())
     .then(function(r){ return r.json(); })

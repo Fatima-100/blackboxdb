@@ -1,0 +1,89 @@
+<div class="row g-4">
+  <div class="col-lg-8">
+    {% for ftype in finding_types %}
+      {% set list = findings_grouped.get(ftype, []) %}
+      <div class="card shadow-sm mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <b>{{ ftype }}s</b>
+          <span class="badge bg-secondary">{{ list|length }}</span>
+        </div>
+        <div class="list-group list-group-flush small">
+          {% for f in list %}
+            <div class="list-group-item">
+              <div class="d-flex justify-content-between align-items-start">
+                <div>
+                  <span class="badge bg-dark me-1">#{{ f.finding_no }}</span>
+                  {{ f.text }}
+                  {% if f.cause_name %}
+                    <span class="badge bg-info text-dark ms-1">Cause: {{ f.cause_name }}</span>
+                  {% endif %}
+                </div>
+                {% if f.is_unsupported %}
+                  <span class="badge bg-danger ms-2">Unsupported (0 evidence)</span>
+                {% else %}
+                  <span class="badge bg-success ms-2">{{ f.evidence_count }} evidence</span>
+                {% endif %}
+              </div>
+              {% if f.evidence_chips %}
+                <div class="mt-2 d-flex flex-wrap gap-1">
+                  {% for ev in f.evidence_chips %}
+                    <a href="/case/{{ inv_id }}/evidence/{{ ev.item_id }}" class="badge text-bg-light border text-decoration-none">
+                      <code>{{ ev.item_code }}</code> ({{ ev.item_type }})
+                    </a>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
+          {% else %}
+            <div class="list-group-item text-muted">No {{ ftype|lower }}s recorded yet.</div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="col-lg-4">
+    {% if can_edit_findings %}
+    <div class="card shadow-sm">
+      <div class="card-header bg-dark text-white"><b>Add Evidence-Backed Finding</b></div>
+      <div class="card-body">
+        <form method="post" action="/case/{{ inv_id }}/findings">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Finding Type *</label>
+            <select class="form-select form-select-sm" name="finding_type" required>
+              {% for ft in finding_types %}<option value="{{ ft }}">{{ ft }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Finding / Cause Statement *</label>
+            <textarea class="form-control form-control-sm" rows="3" name="text" required maxlength="1000" placeholder="Evidence-supported conclusion..."></textarea>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Link to Phase 1 Cause Taxonomy (optional)</label>
+            <select class="form-select form-select-sm" name="cause_id">
+              <option value="">-- None --</option>
+              {% for c in findings_causes %}<option value="{{ c.cause_id }}">{{ c.cause_name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Supporting Evidence (same case only)</label>
+            <div class="border rounded p-2" style="max-height:180px;overflow:auto">
+              {% for ev in findings_evidence %}
+                <div class="form-check small">
+                  <input class="form-check-input" type="checkbox" name="evidence_ids" value="{{ ev.item_id }}" id="fev{{ ev.item_id }}">
+                  <label class="form-check-label" for="fev{{ ev.item_id }}">
+                    <code>{{ ev.item_code }}</code> [{{ ev.item_type }}] {{ ev.description[:50] }}
+                  </label>
+                </div>
+              {% else %}
+                <div class="text-muted small">Register evidence first to link it.</div>
+              {% endfor %}
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm w-100" type="submit">Add Finding</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>

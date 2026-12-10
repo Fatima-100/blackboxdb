@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <div>
+    <h2 class="mb-0">Triage Notification #{{ n.notif_id }}</h2>
+    <div class="text-muted small">Raw caller details on the left are immutable after triage (Trigger <code>trg_notification_triaged_lock</code>).</div>
+  </div>
+  <a href="/intake" class="btn btn-outline-secondary btn-sm">&larr; Back to Queue</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card shadow-sm h-100">
+      <div class="card-header bg-light">
+        <b>Raw Notification (As Received)</b>
+        <span class="badge float-end {{ 'bg-warning text-dark' if n.triage_status=='Received' else 'bg-success' }}">{{ n.triage_status }}</span>
+      </div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-5">Received (UTC)</dt><dd class="col-7">{{ n.received_at }}</dd>
+          <dt class="col-5">Occurred (UTC)</dt><dd class="col-7">{{ n.occurred_at_utc }}</dd>
+          <dt class="col-5">Reported By</dt><dd class="col-7">{{ n.reporter_org_short }} &mdash; {{ n.reporter_org_name }}</dd>
+          <dt class="col-5">Channel</dt><dd class="col-7">{{ n.channel }}</dd>
+          <dt class="col-5">Raw Location</dt><dd class="col-7">{{ n.location_text }}</dd>
+          <dt class="col-5">Coordinates</dt><dd class="col-7">{{ n.latitude or '-' }}, {{ n.longitude or '-' }}</dd>
+          <dt class="col-5">Raw Registration</dt><dd class="col-7"><code>{{ n.registration_text or 'Not given' }}</code></dd>
+          <dt class="col-5">Raw Operator</dt><dd class="col-7">{{ n.operator_text or 'Not given' }}</dd>
+          <dt class="col-5">Persons on Board</dt><dd class="col-7">{{ n.persons_on_board if n.persons_on_board is not none else '-' }}</dd>
+          <dt class="col-5">Fatalities Reported</dt>
+          <dd class="col-7">
+            {% if n.fatalities_reported > 0 %}
+              <span class="badge bg-danger">{{ n.fatalities_reported }}</span>
+            {% else %}0{% endif %}
+          </dd>
+          <dt class="col-5">Description</dt><dd class="col-7">{{ n.description or '-' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-header"><b>Verification &amp; Classification (Annex 13 Triage)</b></div>
+      <div class="card-body">
+        {% if n.triage_status != 'Received' %}
+          <div class="alert alert-info mb-3">
+            This notification was already <b>{{ n.triage_status }}</b> by <b>{{ n.triaged_by }}</b> at {{ n.triaged_at }}.
+            {% if n.incident_id %}
+              <div class="mt-2">
+                Verified Incident: <a class="fw-bold" href="/incident/{{ n.incident_id }}">Incident #{{ n.incident_id }}</a>
+              </div>
+            {% endif %}
+            {% if n.reject_reason %}
+              <div class="mt-1 small">Reason / Note: {{ n.reject_reason }}</div>
+            {% endif %}
+          </div>
+          {% if n.incident_id %}
+            {% if has_case_open %}
+              <a class="btn btn-success" href="/case/open?incident_id={{ n.incident_id }}">Open Investigation Case &rarr;</a>
+            {% else %}
+              <button class="btn btn-secondary" disabled title="Case open screen delivered by Member B (B17)">Open Investigation Case (pending B17)</button>
+              <a class="btn btn-outline-primary ms-2" href="/incident/{{ n.incident_id }}">View Verified Incident #{{ n.incident_id }}</a>
+            {% endif %}
+          {% endif %}
+        {% elif can_triage %}
+          {% if n.matched_aircraft_id %}
+            <div class="alert alert-success py-2 small">
+              <b>Suggested Aircraft Match:</b> <code>{{ n.matched_registration }}</code> ({{ n.matched_airline }} &mdash; {{ n.matched_model }})
+            </div>
+          {% endif %}
+          <form method="post">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Verified Aircraft</label>
+                <select class="form-select form-select-sm" name="aircraft_id">
+                  <option value="">-- Select verified aircraft --</option>
+                  {% for a in aircraft_list %}
+                    <option value="{{ a.aircraft_id }}" {{ 'selected' if n.matched_aircraft_id == a.aircraft_id }}>
+                      {{ a.registration_no }} &mdash; {{ a.airline }} ({{ a.manufacturer }} {{ a.model }})
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Airport (optional)</label>
+                <select class="form-select form-select-sm" name="airport_id">
+                  <option value="">-- Off-airport / None --</option>
+                  {% for ap in airports %}
+                    <option value="{{ ap.airport_id }}">{{ ap.iata_code or '---' }} &mdash; {{ ap.name }} ({{ ap.country }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Occurrence Class (Annex 13)</label>
+                <select class="form-select form-select-sm" name="occurrence_class">
+                  {% for oc in occ_classes %}
+                    <option value="{{ oc }}" {{ 'selected' if oc == default_class }}>{{ oc }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">CICTT Category</label>
+                <select class="form-select form-select-sm" name="category_code">
+                  <option value="">-- Select --</option>
+                  {% for c in categories %}
+                    <option value="{{ c.category_code }}">{{ c.category_code }} &mdash; {{ c.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Phase of Flight</label>
+                <select class="form-select form-select-sm" name="phase_of_flight">
+                  {% for p in phases %}<option value="{{ p }}" {{ 'selected' if p=='Approach' }}>{{ p }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label small fw-semibold">Triage Decision *</label>
+                <select class="form-select form-select-sm" name="decision" required>
+                  {% for d in decisions %}<option value="{{ d }}">{{ d }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-md-7">
+                <label class="form-label small fw-semibold">Reason / Delegation Note</label>
+                <input class="form-control form-control-sm" name="reason" maxlength="300" placeholder="Required for Delegated / Reject / Duplicate">
+              </div>
+            </div>
+            <div class="mt-3 d-flex gap-2">
+              <button class="btn btn-primary" type="submit">Submit Triage Decision</button>
+              <a class="btn btn-outline-secondary" href="/intake">Cancel</a>
+            </div>
+          </form>
+        {% else %}
+          <div class="text-muted">Only Officers and Admins may triage notifications.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

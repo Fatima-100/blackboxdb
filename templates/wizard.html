@@ -95,6 +95,13 @@
       <select class="form-select" name="severity"><option value="">Choose...</option>
         {% for s in severities %}<option {{ 'selected' if raw.get('severity') == s }}>{{ s }}</option>{% endfor %}</select></div>
 
+    <div class="col-md-6"><label class="form-label">Occurrence Class (Annex 13)</label>
+      <select class="form-select" name="occurrence_class"><option value="">Auto from severity/fatalities</option>
+        {% for oc in occ_classes %}<option value="{{ oc }}" {{ 'selected' if raw.get('occurrence_class') == oc }}>{{ oc }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label">CICTT Category (optional)</label>
+      <select class="form-select" name="category_code"><option value="">- none -</option>
+        {% for cat in categories or [] %}<option value="{{ cat.category_code }}" {{ 'selected' if raw.get('category_code') == cat.category_code }}>{{ cat.category_code }} &mdash; {{ cat.name }}</option>{% endfor %}</select></div>
+
     <div class="col-12"><label class="form-label">Airport (search by name, city or code)</label>
       <input class="form-control" id="airport-q" autocomplete="off" placeholder="Type at least 2 letters...">
       <div class="list-group mt-1" id="airport-results"></div>

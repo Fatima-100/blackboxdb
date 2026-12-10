@@ -27,6 +27,7 @@ from db import clean, conn, query
 EDITORS = ("Admin", "Investigator")          # same roles as the old new-incident form
 MAX_CREW = 6
 SEVERITIES = ("Minor", "Serious", "Major", "Fatal")
+OCC_CLASSES = ("Accident", "Serious Incident", "Incident")
 STEP_NAMES = {1: "Aircraft", 2: "Event", 3: "Causes", 4: "Crew and weather", 5: "Review"}
 PHASE_ORDER = ["Taxi", "Takeoff", "Climb", "Cruise", "Descent", "Approach", "Landing"]
 FALLBACK = {   # only used when the database has no rows yet to read the choices from
@@ -103,7 +104,7 @@ def _raw(step, f):
         keys = ("airline_id", "aircraft_id")
     elif step == 2:
         keys = ("incident_date", "airport_id", "airport_label", "location", "phase_of_flight",
-                "severity", "fatalities", "injuries", "passengers", "description")
+                "severity", "occurrence_class", "category_code", "fatalities", "injuries", "passengers", "description")
     elif step == 4:
         keys = ("condition_type", "visibility_km", "wind_speed_kmh", "temperature_c") + tuple(
             f"{p}_{i}" for i in range(MAX_CREW) for p in ("crew", "role", "injury"))
@@ -212,11 +213,17 @@ def _v2(raw, w):
         if dup:
             dup_id = dup["incident_id"]
             errs.append(f"This incident is already recorded (incident #{dup_id}): same aircraft, date and phase of flight.")
+    occ_class = raw.get("occurrence_class", "")
+    if occ_class and occ_class not in OCC_CLASSES:
+        errs.append("Choose a valid occurrence class.")
+    cat_code = raw.get("category_code", "") or None
+
     if errs:
         return ({"dup_id": dup_id} if dup_id else None), errs
     return dict(incident_date=d.isoformat(), airport_id=aid, airport_label=raw.get("airport_label", ""),
-                location=location, phase_of_flight=phase, severity=severity, fatalities=fat,
-                injuries=inj, passengers=pax, description=desc), []
+                location=location, phase_of_flight=phase, severity=severity,
+                occurrence_class=occ_class or None, category_code=cat_code,
+                fatalities=fat, injuries=inj, passengers=pax, description=desc), []
 
 
 def _cause_rows():
@@ -330,10 +337,11 @@ def _submit(data):
     sql.append("""EXEC dbo.sp_AddIncident @aircraft_id=?, @incident_date=?, @location=?, @airport_id=?, @flight_id=NULL,
         @phase_of_flight=?, @severity=?, @fatalities=?, @injuries=?, @passengers=?, @description=?, @recorded_by=?,
         @causes=@c, @crew=@w, @condition_type=?, @visibility_km=?, @wind_speed_kmh=?, @temperature_c=?,
-        @new_id=@id OUTPUT;""")
+        @new_id=@id OUTPUT, @occurrence_class=?, @category_code=?;""")
     params += [ac["aircraft_id"], ev["incident_date"], ev["location"], ev["airport_id"], ev["phase_of_flight"],
                ev["severity"], ev["fatalities"], ev["injuries"], ev["passengers"], ev["description"] or None,
-               session.get("username"), wtr[0], wtr[1], wtr[2], wtr[3]]
+               session.get("username"), wtr[0], wtr[1], wtr[2], wtr[3],
+               ev.get("occurrence_class"), ev.get("category_code")]
     sql.append("SELECT @id AS new_id;")
     c = conn()
     try:
@@ -380,9 +388,15 @@ def _friendly(exc):
 # ------------------------------------------------------------------- routes
 def _render(step, raw, errors=(), data=None, dup_id=None):
     ctx = dict(step=step, step_names=STEP_NAMES, raw=raw, errors=list(errors), dup_id=dup_id,
-               today=dt.date.today().isoformat(), phases=phases(), severities=SEVERITIES, summary=data)
+               today=dt.date.today().isoformat(), phases=phases(), severities=SEVERITIES,
+               occ_classes=OCC_CLASSES, summary=data)
     if step == 1:
         ctx["airlines"] = query("SELECT airline_id, name FROM dbo.Airline ORDER BY name")
+    elif step == 2:
+        try:
+            ctx["categories"] = query("SELECT category_code, name FROM ref.Occurrence_Category ORDER BY category_code")
+        except Exception:
+            ctx["categories"] = []
     elif step == 3:
         groups = {}
         for r in _cause_rows():

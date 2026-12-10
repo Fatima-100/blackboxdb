@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <div>
+    <h2 class="mb-0">Evidence Item <code>{{ item.item_code }}</code>
+      <span class="badge bg-dark ms-1">{{ item.item_type }}</span>
+      {% if item.is_protected %}<span class="badge bg-danger ms-1">Protected (Annex 13 &sect;5.12)</span>{% endif %}
+    </h2>
+    <div class="text-muted small">Case #{{ inv_id }} &middot; {{ case_row.registration_no }} ({{ case_row.airline }}) &middot; {{ case_row.location }}</div>
+  </div>
+  <a href="/case/{{ inv_id }}/evidence" class="btn btn-outline-secondary btn-sm">&larr; All Case Evidence</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header"><b>Item Metadata &amp; Integrity</b></div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-4">Description</dt><dd class="col-8">{{ item.description }}</dd>
+          <dt class="col-4">Collected</dt><dd class="col-8">{{ item.collected_at }} by {{ item.collected_by }}</dd>
+          <dt class="col-4">Current Holder</dt><dd class="col-8"><b>{{ item.holder_org_short }}</b> &mdash; {{ item.holder_org_name }}</dd>
+          <dt class="col-4">Current Location</dt><dd class="col-8">{{ item.current_location }}</dd>
+          <dt class="col-4">SHA-256 (BINARY 32)</dt><dd class="col-8"><code>{{ item.sha256_hex or 'Not hashed' }}</code></dd>
+          {% if item.file_path %}
+          <dt class="col-4">Stored File</dt><dd class="col-8"><code>{{ item.file_path }}</code></dd>
+          {% endif %}
+        </dl>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>Chain of Custody Timeline (Append-Only Ledger)</b>
+        <span class="badge bg-secondary">{{ chain|length }} Transfers</span>
+      </div>
+      <div class="card-body">
+        <div class="border-start border-3 border-primary ps-3">
+          {% for c in chain %}
+            <div class="mb-3 pb-2 border-bottom">
+              <div class="d-flex justify-content-between align-items-center">
+                <div>
+                  <span class="badge bg-primary me-1">#{{ c.step_no }}</span>
+                  <b>{{ c.from_org_short }}</b> ({{ c.from_location }}) &rarr; <b>{{ c.to_org_short }}</b> ({{ c.to_location }})
+                </div>
+                <span class="badge bg-info text-dark">{{ c.purpose }}</span>
+              </div>
+              <div class="small text-muted mt-1">
+                {{ c.transferred_at }} &middot; Handed by <b>{{ c.handed_by }}</b> &rarr; Received by <b>{{ c.received_by }}</b>
+                {% if c.seal_no %} &middot; Seal: <code>{{ c.seal_no }}</code>{% endif %}
+                &middot; Held: <b>{{ c.hours_held }} h</b>
+              </div>
+            </div>
+          {% else %}
+            <div class="text-muted small">No custody transfers recorded.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    {% if item.item_type in ('FDR', 'CVR') %}
+    <div class="card shadow-sm mb-4">
+      <div class="card-header"><b>Laboratory Recorder Read-Outs ({{ readouts|length }})</b></div>
+      <div class="card-body small">
+        {% for r in readouts %}
+          <div class="border rounded p-2 mb-2">
+            <div class="d-flex justify-content-between">
+              <b>{{ r.lab_short }} &mdash; {{ r.lab_name }}</b>
+              <span class="badge {{ 'bg-success' if r.result=='Successful' else ('bg-warning text-dark' if r.result=='Partial' else 'bg-danger') }}">{{ r.result }}</span>
+            </div>
+            <div class="text-muted">Date: {{ r.readout_date }}
+              {% if r.parameters_recovered is not none %} &middot; Parameters: <b>{{ r.parameters_recovered }}</b>{% endif %}
+              {% if r.duration_minutes is not none %} &middot; Duration: <b>{{ r.duration_minutes }} min</b>{% endif %}
+            </div>
+            {% if r.notes %}<div class="mt-1">{{ r.notes }}</div>{% endif %}
+          </div>
+        {% else %}
+          <div class="text-muted">No recorder read-outs recorded yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-5">
+    {% if can_edit %}
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-dark text-white"><b>Record Custody Transfer</b></div>
+      <div class="card-body">
+        <form method="post" action="/case/{{ inv_id }}/evidence/{{ item.item_id }}/transfer">
+          <div class="mb-2 small text-muted">From current holder: <b>{{ item.holder_org_short }}</b> ({{ item.current_location }})</div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">To Organisation *</label>
+            <select class="form-select form-select-sm" name="to_org_id" required>
+              {% for o in orgs %}<option value="{{ o.org_id }}">[{{ o.org_type }}] {{ o.short_name }} &mdash; {{ o.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Destination Location *</label>
+            <input class="form-control form-control-sm" name="to_location" required placeholder="e.g. BEA Laboratory, Le Bourget, Paris">
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Purpose *</label>
+              <select class="form-select form-select-sm" name="purpose" required>
+                {% for p in purposes %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small">Tamper Seal #</label>
+              <input class="form-control form-control-sm" name="seal_no" placeholder="SEAL-BEA-01">
+            </div>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Handed By *</label>
+              <input class="form-control form-control-sm" name="handed_by" required value="{{ full_name or '' }}">
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Received By *</label>
+              <input class="form-control form-control-sm" name="received_by" required placeholder="Lab Courier / Officer">
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm w-100" type="submit">Append Custody Transfer</button>
+        </form>
+      </div>
+    </div>
+
+    {% if item.item_type in ('FDR', 'CVR') %}
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-secondary text-white"><b>Record FDR/CVR Lab Read-Out</b></div>
+      <div class="card-body">
+        <form method="post" action="/case/{{ inv_id }}/evidence/{{ item.item_id }}/readout">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Laboratory Organisation *</label>
+            <select class="form-select form-select-sm" name="lab_org_id" required>
+              {% for o in lab_orgs %}<option value="{{ o.org_id }}">{{ o.short_name }} &mdash; {{ o.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Read-out Date *</label>
+              <input class="form-control form-control-sm" type="date" name="readout_date" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Result *</label>
+              <select class="form-select form-select-sm" name="result" required>
+                {% for r in readout_results %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small">Parameters Recovered</label>
+              <input class="form-control form-control-sm" type="number" min="0" name="parameters_recovered">
+            </div>
+            <div class="col-6">
+              <label class="form-label small">Duration (minutes)</label>
+              <input class="form-control form-control-sm" type="number" min="0" name="duration_minutes">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small">Notes (metadata only, no raw audio)</label>
+            <textarea class="form-control form-control-sm" rows="2" name="notes"></textarea>
+          </div>
+          <button class="btn btn-dark btn-sm w-100" type="submit">Save Read-Out Record</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    <div class="card shadow-sm">
+      <div class="card-header"><b>Access Log (<code>inv.Access_Log</code>)</b></div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Time (UTC)</th><th>User</th><th>Result</th></tr></thead>
+          <tbody>
+          {% for a in access_logs %}
+            <tr>
+              <td>{{ a.accessed_at.strftime('%Y-%m-%d %H:%M') if a.accessed_at else '' }}</td>
+              <td>{{ a.username }} <span class="text-muted">({{ a.role }})</span></td>
+              <td><span class="badge {{ 'bg-success' if a.allowed else 'bg-danger' }}">{{ 'Allowed' if a.allowed else 'Denied' }}</span></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-2">No access logged yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

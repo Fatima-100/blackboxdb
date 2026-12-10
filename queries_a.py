@@ -272,6 +272,110 @@ OFFSET 50 ROWS FETCH NEXT 25 ROWS ONLY""",
   FOR XML PATH('incident'), TYPE) AS NVARCHAR(MAX)) AS xml_result""",
   "why": "Some regulators and older systems exchange incident reports as XML.",
   "if_removed": "The result would be normal rows instead of an XML document."},
+
+ {"id": "Q46", "clause": "GROUP BY, LEAD(), DATEDIFF",
+  "question": "Evidence custody transfers per holding organisation with average hours held before handover.",
+  "sql": """WITH spans AS (
+  SELECT ct.to_org_id AS org_id,
+         DATEDIFF(HOUR, ct.transferred_at,
+                  COALESCE(LEAD(ct.transferred_at) OVER (PARTITION BY ct.item_id ORDER BY ct.transferred_at, ct.transfer_id),
+                           SYSUTCDATETIME())) AS hours_held
+    FROM inv.Custody_Transfer ct
+)
+SELECT o.short_name AS organisation, o.org_type,
+       COUNT(*) AS custody_segments,
+       AVG(CAST(s.hours_held AS FLOAT)) AS avg_hours_held,
+       MAX(s.hours_held) AS max_hours_held
+  FROM spans s
+  JOIN ref.Organization o ON o.org_id = s.org_id
+ GROUP BY o.short_name, o.org_type
+ ORDER BY custody_segments DESC""",
+  "why": "Measures evidence turnaround time at each investigation body or laboratory using LEAD() and DATEDIFF.",
+  "if_removed": "Without LEAD(), you cannot measure how long each custodian held an item before the next transfer."},
+
+ {"id": "Q47", "clause": "NOT EXISTS, EXCEPT",
+  "question": "Investigated Accidents/Serious Incidents where a required ICAO report has not yet been generated.",
+  "sql": """SELECT TOP 50 inv.investigation_id, i.incident_id, i.incident_date,
+       i.occurrence_class, t.model, t.mtow_kg, req.report_kind AS missing_icao_report
+  FROM dbo.Investigation inv
+  JOIN dbo.Incident i      ON i.incident_id = inv.incident_id
+  JOIN dbo.Aircraft a      ON a.aircraft_id = i.aircraft_id
+  JOIN dbo.Aircraft_Type t ON t.type_id     = a.type_id
+  CROSS APPLY inv.fn_ICAOReportRequired(i.incident_id) req
+ WHERE i.is_deleted = 0
+   AND NOT EXISTS (
+       SELECT 1 FROM inv.ICAO_Submission s
+        WHERE s.investigation_id = inv.investigation_id
+          AND s.report_kind      = req.report_kind
+   )
+ ORDER BY i.incident_date DESC""",
+  "why": "Highlights compliance gaps by pairing inline TVF fn_ICAOReportRequired with NOT EXISTS against inv.ICAO_Submission.",
+  "if_removed": "Without NOT EXISTS, already-submitted ICAO reports would clutter the compliance checklist."},
+
+ {"id": "Q48", "clause": "Recursive CTE",
+  "question": "Full step-by-step chain of custody of one flight recorder (CVR/FDR) walked via recursive CTE.",
+  "sql": """WITH ordered AS (
+  SELECT ct.item_id, ct.transfer_id, ct.from_location, ct.to_location, ct.purpose, ct.transferred_at,
+         o.short_name AS holder_org,
+         ROW_NUMBER() OVER (PARTITION BY ct.item_id ORDER BY ct.transferred_at, ct.transfer_id) AS step_no
+    FROM inv.Custody_Transfer ct
+    JOIN ref.Organization o ON o.org_id = ct.to_org_id
+   WHERE ct.item_id = (SELECT TOP 1 item_id FROM inv.Evidence_Item WHERE item_type IN ('CVR','FDR') ORDER BY item_id)
+),
+chain AS (
+  SELECT item_id, step_no, holder_org, to_location, purpose, transferred_at,
+         CAST(holder_org + ' (' + to_location + ')' AS VARCHAR(1000)) AS custody_path
+    FROM ordered WHERE step_no = 1
+  UNION ALL
+  SELECT o.item_id, o.step_no, o.holder_org, o.to_location, o.purpose, o.transferred_at,
+         CAST(c.custody_path + ' -> ' + o.holder_org + ' (' + o.to_location + ')' AS VARCHAR(1000))
+    FROM chain c
+    JOIN ordered o ON o.item_id = c.item_id AND o.step_no = c.step_no + 1
+)
+SELECT step_no, holder_org, to_location, purpose, transferred_at, custody_path
+  FROM chain
+ ORDER BY step_no""",
+  "why": "Builds the cumulative custody path from crash site to lab and back in pure SQL using a recursive CTE.",
+  "if_removed": "Without recursion, each row would only show a single hop instead of the cumulative path."},
+
+ {"id": "Q49", "clause": "PIVOT, Function in SELECT",
+  "question": "Domestic vs international occurrences per year and Annex 13 occurrence class.",
+  "sql": """SELECT occurrence_year, occurrence_class,
+       ISNULL([Domestic], 0) AS Domestic,
+       ISNULL([International], 0) AS International,
+       ISNULL([Unknown], 0) AS Unknown
+  FROM (
+    SELECT YEAR(i.incident_date) AS occurrence_year,
+           i.occurrence_class,
+           dbo.fn_FlightScope(i.incident_id) AS flight_scope
+      FROM dbo.Incident i
+     WHERE i.is_deleted = 0
+       AND i.incident_date >= '2018-01-01'
+  ) src
+  PIVOT (COUNT(flight_scope) FOR flight_scope IN ([Domestic], [International], [Unknown])) p
+ ORDER BY occurrence_year DESC, occurrence_class""",
+  "why": "Combines scalar function fn_FlightScope() in SELECT with PIVOT to compare domestic and international safety counts side by side.",
+  "if_removed": "Without PIVOT, Domestic and International counts appear on separate rows instead of side-by-side columns."},
+
+ {"id": "Q50", "clause": "DATEADD, CASE",
+  "question": "Open investigations past the 12-month Annex 13 mark without a final report (Interim Statement due).",
+  "sql": """SELECT TOP 50 inv.investigation_id, i.incident_id, i.incident_date, i.occurrence_class,
+       i.location,
+       DATEADD(DAY, r.value_int, i.incident_date) AS final_due_date,
+       DATEDIFF(DAY, DATEADD(DAY, r.value_int, i.incident_date), CAST(GETDATE() AS DATE)) AS days_past_12m,
+       CASE
+         WHEN DATEDIFF(DAY, i.incident_date, CAST(GETDATE() AS DATE)) >= r.value_int * 2 THEN 'Multiple Interim Statements Due'
+         ELSE 'Interim Statement Due (12+ Months)'
+       END AS annex13_status
+  FROM dbo.Investigation inv
+  JOIN dbo.Incident i ON i.incident_id = inv.incident_id
+  CROSS JOIN (SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'FINAL_DAYS') r
+ WHERE inv.end_date IS NULL
+   AND i.is_deleted = 0
+   AND DATEADD(DAY, r.value_int, i.incident_date) < CAST(GETDATE() AS DATE)
+ ORDER BY days_past_12m DESC""",
+  "why": "Enforces Annex 13 §6.6 (Rule R12) using the configurable FINAL_DAYS rule in ref.Rule_Setting with DATEADD and CASE.",
+  "if_removed": "Without DATEADD against ref.Rule_Setting, the 12-month Annex 13 deadline would have to be hard-coded."},
 ]
 
 TAGS = [q["clause"] for q in QUERIES]

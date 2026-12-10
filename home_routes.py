@@ -77,6 +77,10 @@ BUILDERS = {"Admin": admin_data, "Officer": officer_data, "Investigator": invest
 def home():
     problems = []
     data = BUILDERS[session["role"]](problems)
+    pub_row = safe(problems, "Published this year",
+                   "SELECT COUNT(*) AS n FROM pub.v_published_reports WHERE YEAR(published_at) = YEAR(GETDATE())",
+                   one=True)
+    data["published_this_year"] = int(pub_row["n"]) if pub_row and pub_row.get("n") is not None else 0
     return render_template("home.html", problems=problems, **data)
 
 

@@ -16,6 +16,7 @@ from flask import jsonify, render_template, request, session
 from db import cached_query, clean, get_db, query
 
 VALID_SEVERITIES = ("Minor", "Serious", "Major", "Fatal")
+VALID_CLASSES = ("Accident", "Serious Incident", "Incident")
 
 
 def _locked_airline_id():
@@ -67,13 +68,15 @@ def api_map():
 
     locked = _locked_airline_id()
     airline_id = locked if locked is not None else _int_arg("airline_id", None)
+    raw_cls = (request.args.get("occurrence_class") or "").strip()
+    occ_class = raw_cls if raw_cls in VALID_CLASSES else None
 
     c, should_close = get_db()
     cur = c.cursor()
     try:
         cur.execute(
-            "SET NOCOUNT ON; EXEC dbo.sp_GetMapPoints @from_year=?, @to_year=?, @severity_list=?, @airline_id=?;",
-            (from_year, to_year, severity_list, airline_id),
+            "SET NOCOUNT ON; EXEC dbo.sp_GetMapPoints @from_year=?, @to_year=?, @severity_list=?, @airline_id=?, @occurrence_class=?;",
+            (from_year, to_year, severity_list, airline_id, occ_class),
         )
         cols = [d[0] for d in cur.description]
         rows = [dict(zip(cols, r)) for r in cur.fetchall()]

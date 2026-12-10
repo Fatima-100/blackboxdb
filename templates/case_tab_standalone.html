@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <div>
+    <h2 class="mb-0">Case #{{ inv_id }} &mdash; {{ case_row.registration_no }} ({{ case_row.airline }})</h2>
+    <div class="text-muted small">
+      {{ case_row.incident_date }} &middot; {{ case_row.location }} &middot;
+      <span class="badge bg-dark">{{ case_row.occurrence_class }}</span>
+      {% if case_row.category_code %}<span class="badge bg-secondary">{{ case_row.category_code }}</span>{% endif %}
+    </div>
+  </div>
+  <a href="/incident/{{ case_row.incident_id }}" class="btn btn-outline-secondary btn-sm">Incident #{{ case_row.incident_id }}</a>
+</div>
+
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link {{ 'active' if active_tab=='evidence' }}" href="/case/{{ inv_id }}/evidence">Evidence &amp; Custody</a></li>
+  <li class="nav-item"><a class="nav-link {{ 'active' if active_tab=='findings' }}" href="/case/{{ inv_id }}/findings">Findings</a></li>
+  <li class="nav-item"><a class="nav-link {{ 'active' if active_tab=='icao' }}" href="/case/{{ inv_id }}/icao">ICAO Reporting</a></li>
+</ul>
+
+{% if active_tab == 'evidence' %}
+  {% include "case/_tab_evidence.html" %}
+{% elif active_tab == 'findings' %}
+  {% include "case/_tab_findings.html" %}
+{% elif active_tab == 'icao' %}
+  {% include "case/_tab_icao.html" %}
+{% endif %}
+{% endblock %}
