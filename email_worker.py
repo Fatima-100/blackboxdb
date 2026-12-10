@@ -107,6 +107,11 @@ def db_functions():
         c = db.conn()
         try:
             cur = c.cursor()
+            try:
+                cur.execute("IF OBJECT_ID(N'inv.sp_CheckDeadlines', N'P') IS NOT NULL EXEC inv.sp_CheckDeadlines;")
+                c.commit()
+            except Exception:
+                c.rollback()
             cur.execute("EXEC dbo.sp_GetPendingEmails ?", (7,))
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, r)) for r in cur.fetchall()]

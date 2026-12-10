@@ -130,3 +130,75 @@ BEGIN
                         'Deadline','Consultation','RecReply','NewNotification'));
 END
 GO
+
+/* ---------- B19: Safety_Recommendation -> any organisation (not only Airlines) ---------- */
+
+-- What: add rec_number (PAK-YYYY-NNN) and addressee_org_id (any ref.Organization), and make airline_id NULL-able.
+-- Why:  Annex 13 safety recommendations go to regulators (PCAA), manufacturers (Airbus), ANSPs (PAA), or airlines.
+--       CHECK (airline_id IS NOT NULL OR addressee_org_id IS NOT NULL) guarantees every recommendation has a target.
+-- Who:  Member B (B19)
+-- Types: rec_number VARCHAR(20) fits 'PAK-2026-0001'; addressee_org_id INT FK to ref.Organization.
+IF COL_LENGTH('dbo.Safety_Recommendation', 'rec_number') IS NULL
+  ALTER TABLE dbo.Safety_Recommendation ADD rec_number VARCHAR(20) NULL;
+IF COL_LENGTH('dbo.Safety_Recommendation', 'addressee_org_id') IS NULL
+  ALTER TABLE dbo.Safety_Recommendation ADD addressee_org_id INT NULL
+      CONSTRAINT fk_rec_addressee_org REFERENCES ref.Organization(org_id);
+GO
+
+-- Drop airline_id indexes briefly if airline_id is still NOT NULL, make it NULL-able, then recreate the exact indexes.
+IF EXISTS (SELECT 1 FROM sys.columns
+            WHERE object_id = OBJECT_ID('dbo.Safety_Recommendation') AND name = 'airline_id' AND is_nullable = 0)
+BEGIN
+    IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_rec_airline_status' AND object_id = OBJECT_ID('dbo.Safety_Recommendation'))
+        DROP INDEX ix_rec_airline_status ON dbo.Safety_Recommendation;
+    IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_rec_open_due' AND object_id = OBJECT_ID('dbo.Safety_Recommendation'))
+        DROP INDEX ix_rec_open_due ON dbo.Safety_Recommendation;
+
+    ALTER TABLE dbo.Safety_Recommendation ALTER COLUMN airline_id INT NULL;
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_rec_airline_status' AND object_id = OBJECT_ID('dbo.Safety_Recommendation'))
+  CREATE INDEX ix_rec_airline_status ON dbo.Safety_Recommendation(airline_id, status);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_rec_open_due' AND object_id = OBJECT_ID('dbo.Safety_Recommendation'))
+  CREATE INDEX ix_rec_open_due ON dbo.Safety_Recommendation(due_date) INCLUDE (rec_id, airline_id) WHERE status = 'Open';
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_rec_addressee' AND object_id = OBJECT_ID('dbo.Safety_Recommendation'))
+  CREATE INDEX ix_rec_addressee ON dbo.Safety_Recommendation(addressee_org_id, status) WHERE addressee_org_id IS NOT NULL;
+GO
+
+IF OBJECT_ID('dbo.ck_rec_addressee', 'C') IS NULL
+  ALTER TABLE dbo.Safety_Recommendation ADD CONSTRAINT ck_rec_addressee
+      CHECK (airline_id IS NOT NULL OR addressee_org_id IS NOT NULL);
+GO
+
+-- Backfill addressee_org_id from Airline.org_id and assign PAK-<year>-<nnn> numbers to existing rows.
+IF EXISTS (SELECT 1 FROM dbo.Safety_Recommendation WHERE addressee_org_id IS NULL OR rec_number IS NULL)
+BEGIN
+    IF OBJECT_ID('tempdb..#rec_fill') IS NOT NULL DROP TABLE #rec_fill;
+    SELECT r.rec_id,
+           COALESCE(r.addressee_org_id, al.org_id) AS new_org_id,
+           COALESCE(r.rec_number,
+                    'PAK-' + CAST(YEAR(r.issued_date) AS VARCHAR(4)) + '-'
+                    + RIGHT('000' + CAST(ROW_NUMBER() OVER (PARTITION BY YEAR(r.issued_date) ORDER BY r.rec_id) AS VARCHAR(10)), 4)) AS new_rec_no
+      INTO #rec_fill
+      FROM dbo.Safety_Recommendation r
+      LEFT JOIN dbo.Airline al ON al.airline_id = r.airline_id
+     WHERE r.addressee_org_id IS NULL OR r.rec_number IS NULL;
+
+    DECLARE @rf_min INT = (SELECT MIN(rec_id) FROM #rec_fill), @rf_max INT = (SELECT MAX(rec_id) FROM #rec_fill);
+    WHILE @rf_min <= @rf_max
+    BEGIN
+        UPDATE r
+           SET addressee_org_id = f.new_org_id,
+               rec_number       = f.new_rec_no
+          FROM dbo.Safety_Recommendation r
+          JOIN #rec_fill f ON f.rec_id = r.rec_id
+         WHERE r.rec_id BETWEEN @rf_min AND @rf_min + 999;
+        SET @rf_min += 1000;
+    END
+    DROP TABLE #rec_fill;
+END
+GO
+
+PRINT 'alter_p2_b.sql (B15 + B18 + B19) done.';
+GO

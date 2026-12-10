@@ -107,7 +107,7 @@ def incident_detail(iid):
         weather=query("SELECT * FROM Weather_Condition WHERE incident_id=?", (iid,), one=True),
         crew=query("SELECT cm.name AS full_name, ic.role_on_flight, ic.injury_status FROM Incident_Crew ic JOIN Crew_Member cm ON cm.crew_id=ic.crew_id WHERE incident_id=?", (iid,)),
         inv=query("SELECT inv.*, i.name AS full_name FROM Investigation inv JOIN Investigator i ON i.investigator_id=inv.lead_investigator_id WHERE inv.incident_id=?", (iid,), one=True) if (has_b["inv_id"] and has_b["ppl_id"]) else None,
-        recs=query("SELECT r.*, al.name airline FROM Safety_Recommendation r JOIN Airline al ON al.airline_id=r.airline_id WHERE r.incident_id=?", (iid,)) if has_b["rec_id"] else [],
+        recs=query("SELECT r.*, COALESCE(o.name, al.name) AS airline FROM Safety_Recommendation r LEFT JOIN Airline al ON al.airline_id=r.airline_id LEFT JOIN ref.Organization o ON o.org_id=r.addressee_org_id WHERE r.incident_id=?", (iid,)) if has_b["rec_id"] else [],
         similar=query("SELECT * FROM dbo.fn_SimilarIncidents(?, 5)", (iid,)))
 
 def form_data():
@@ -213,9 +213,11 @@ def investigation_end(inv_id):
 
 @app.route("/recommendations")
 def recommendations():
-    rows = query("""SELECT r.*, al.name AS airline,
+    rows = query("""SELECT r.*, COALESCE(o.name, al.name) AS airline,
                     CASE WHEN r.status='Open' AND r.due_date < CAST(GETDATE() AS DATE) THEN 1 ELSE 0 END AS overdue
-                    FROM Safety_Recommendation r JOIN Airline al ON al.airline_id=r.airline_id
+                    FROM Safety_Recommendation r
+                    LEFT JOIN Airline al ON al.airline_id=r.airline_id
+                    LEFT JOIN ref.Organization o ON o.org_id=r.addressee_org_id
                     ORDER BY r.status, r.due_date""")
     if session["role"] == "Airline":
         rows = [r for r in rows if r["airline_id"] == session["airline_id"]]
@@ -360,6 +362,8 @@ import public_routes
 public_routes.register(app, PERMS)
 import report_routes
 report_routes.register(app, PERMS)
+import rec_routes
+rec_routes.register(app, PERMS)
 
 if __name__ == "__main__":
     app.run(debug=True)

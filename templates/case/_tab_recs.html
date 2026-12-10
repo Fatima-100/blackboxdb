@@ -1,0 +1,123 @@
+<div class="row g-3">
+  <div class="col-lg-8">
+    {% if case_deadlines %}
+    <div class="card p-3 mb-3">
+      <h6 class="mb-2">Annex 13 Case Deadlines</h6>
+      <div class="row g-2 small">
+        <div class="col-md-4">
+          <div class="border rounded p-2">
+            <div class="text-muted">Preliminary (30d)</div>
+            <div class="fw-semibold">{{ case_deadlines.prelim_due_date }}</div>
+            <span class="badge {{ 'bg-success' if case_deadlines.prelim_met else ('bg-danger' if case_deadlines.is_overdue else 'bg-warning text-dark') }}">
+              {{ 'Met' if case_deadlines.prelim_met else 'Pending' }}
+            </span>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="border rounded p-2">
+            <div class="text-muted">Final Report (365d)</div>
+            <div class="fw-semibold">{{ case_deadlines.final_due_date }}</div>
+            <span class="badge {{ 'bg-success' if case_deadlines.final_met else 'bg-secondary' }}">
+              {{ 'Published' if case_deadlines.final_met else 'Pending' }}
+            </span>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="border rounded p-2">
+            <div class="text-muted">Interim Statement</div>
+            {% if case_deadlines.interim_due %}
+              <div class="fw-semibold text-danger">Due {{ case_deadlines.next_interim_due_date }}</div>
+              <span class="badge bg-danger">Interim statement due</span>
+            {% else %}
+              <div class="fw-semibold">-</div>
+              <span class="badge bg-light text-dark border">Not due</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card p-3">
+      <h6>Safety Recommendations ({{ case_recs|length }})</h6>
+      {% for r in case_recs %}
+      <div class="border rounded p-3 mb-2 {{ 'border-danger' if r.reply_overdue else '' }}">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+          <div>
+            <strong>{{ r.rec_number or ('REC #' ~ r.rec_id) }}</strong>
+            <span class="badge bg-dark ms-1">{{ r.addressee_short }}</span>
+            <span class="badge bg-light text-dark border">{{ r.addressee_type }}</span>
+            <span class="badge {{ 'bg-danger' if r.priority == 'High' else ('bg-warning text-dark' if r.priority == 'Medium' else 'bg-secondary') }}">{{ r.priority }}</span>
+            {% if r.reply_overdue %}
+              <span class="badge bg-danger">Reply Overdue ({{ r.reply_days_overdue }}d)</span>
+            {% endif %}
+          </div>
+          <div class="d-flex gap-2 align-items-center">
+            <span class="badge {{ 'bg-success' if r.status == 'Closed' else 'bg-primary' }}">{{ r.status }}</span>
+            {% if can_respond_rec %}
+            <a class="btn btn-sm btn-outline-dark" href="/rec/{{ r.rec_id }}/response">Submit / View Response</a>
+            {% endif %}
+          </div>
+        </div>
+        <p class="small mt-2 mb-1">{{ r.rec_text }}</p>
+        <div class="text-muted" style="font-size:0.75rem">Issued {{ r.issued_date }} &middot; Due {{ r.due_date }}</div>
+
+        {% set resps = responses_by_rec.get(r.rec_id, []) %}
+        {% if resps %}
+        <div class="mt-2 pt-2 border-top small">
+          <div class="fw-semibold mb-1">Addressee Responses ({{ resps|length }})</div>
+          {% for rr in resps %}
+          <div class="bg-light rounded p-2 mb-1">
+            <span class="badge bg-info text-dark me-1">{{ rr.assessment }}</span>
+            <strong>{{ rr.responded_by or r.addressee_short }}</strong>
+            <span class="text-muted">({{ rr.received_at }})</span>:
+            {{ rr.response_text }}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="text-muted small mb-0">No safety recommendations issued for this case yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    {% if can_issue_recs %}
+    <div class="card p-3">
+      <h6>Issue Safety Recommendation</h6>
+      <p class="text-muted small">May be addressed to a regulator (PCAA), manufacturer (Airbus), ANSP (PAA), or operator.</p>
+      <form method="post" action="/case/{{ case.investigation_id }}/recs/issue" class="row g-2">
+        <div class="col-12">
+          <label class="form-label small mb-1">Addressee Organisation</label>
+          <select name="addressee_org_id" class="form-select form-select-sm" required>
+            {% for o in rec_orgs %}
+            <option value="{{ o.org_id }}">[{{ o.org_type }}] {{ o.short_name }} &mdash; {{ o.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-1">Recommendation Text</label>
+          <textarea name="rec_text" class="form-control form-control-sm" rows="3" required placeholder="Specific safety action recommended..."></textarea>
+        </div>
+        <div class="col-6">
+          <label class="form-label small mb-1">Priority</label>
+          <select name="priority" class="form-select form-select-sm">
+            <option value="High">High (30d)</option>
+            <option value="Medium" selected>Medium (90d)</option>
+            <option value="Low">Low (90d)</option>
+          </select>
+        </div>
+        <div class="col-6">
+          <label class="form-label small mb-1">Due Date (optional)</label>
+          <input type="date" name="due_date" class="form-control form-control-sm">
+        </div>
+        <div class="col-12 mt-2">
+          <button class="btn btn-primary btn-sm w-100">Issue Recommendation</button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>

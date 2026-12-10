@@ -61,6 +61,7 @@ ERROR_MESSAGES = {
     50359: "Cannot publish Final report: a Preliminary report must be issued first.",
     50360: "Cannot publish Final report: at least one Cause finding must be recorded.",
     50361: "Cannot publish Final report: all consultation comments must have a decision first.",
+    50362: "Only the addressee organisation (or Admin) may submit a response to this recommendation.",
 }
 
 

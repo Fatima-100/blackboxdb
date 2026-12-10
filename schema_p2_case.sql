@@ -259,3 +259,25 @@ GO
 
 PRINT 'schema_p2_case.sql (B15 + B16 + B18) done.';
 GO
+
+/* ---------- B19: RECOMMENDATION RESPONSES ---------- */
+
+-- What: replies received from recommendation addressees (regulators, airlines, manufacturers) and BASI's assessment.
+-- Why:  Annex 13 §6.10 requires the addressee to respond within 90 days (REC_REPLY_DAYS); keeps a full log of replies
+--       and feeds inv.v_rec_reply_overdue (Rule R11).
+-- Who:  Member B (B19)
+-- Types: response_text NVARCHAR(MAX) for formal letters; assessment VARCHAR(20) fits 'Partly Adequate' (15).
+IF OBJECT_ID('inv.Recommendation_Response', 'U') IS NULL
+CREATE TABLE inv.Recommendation_Response (
+  response_id   INT IDENTITY(1,1) CONSTRAINT pk_rec_response PRIMARY KEY,
+  rec_id        INT           NOT NULL CONSTRAINT fk_rec_response_rec REFERENCES dbo.Safety_Recommendation(rec_id),
+  received_at   DATETIME2(0)  NOT NULL CONSTRAINT df_rec_response_at  DEFAULT SYSUTCDATETIME(),
+  response_text NVARCHAR(MAX) NOT NULL,
+  assessment    VARCHAR(20)   NOT NULL CONSTRAINT df_rec_response_asm DEFAULT 'Awaiting Info',
+  responded_by  VARCHAR(100)  NULL,
+  CONSTRAINT ck_rec_response_assessment CHECK (assessment IN ('Adequate','Partly Adequate','Inadequate','Awaiting Info'))
+);
+GO
+
+PRINT 'schema_p2_case.sql (B15 + B16 + B18 + B19) done.';
+GO

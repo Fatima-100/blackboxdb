@@ -1,0 +1,70 @@
+{% extends "base.html" %}{% block body %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h3 class="mb-0">Recommendation {{ rec.rec_number or ('#' ~ rec.rec_id) }}</h3>
+    <small class="text-muted">
+      Addressed to <strong>{{ rec.addressee_name }}</strong> ({{ rec.addressee_short }})
+      {% if rec.case_number %}&middot; Case {{ rec.case_number }}{% endif %}
+    </small>
+  </div>
+  {% if rec.investigation_id %}
+  <a class="btn btn-outline-secondary btn-sm" href="/case/{{ rec.investigation_id }}?tab=recs">&larr; Back to Case</a>
+  {% else %}
+  <a class="btn btn-outline-secondary btn-sm" href="/recommendations">&larr; Back to Recommendations</a>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card p-3 mb-3">
+      <h6>Recommendation Details</h6>
+      <p class="mb-2">{{ rec.rec_text }}</p>
+      <div class="small text-muted">
+        Issued: {{ rec.issued_date }} &middot; Due: {{ rec.due_date }} &middot;
+        Status: <span class="badge {{ 'bg-success' if rec.status == 'Closed' else 'bg-primary' }}">{{ rec.status }}</span>
+      </div>
+    </div>
+
+    <div class="card p-3">
+      <h6>Recorded Responses ({{ responses|length }})</h6>
+      {% for rr in responses %}
+      <div class="border rounded p-2 mb-2 small">
+        <div class="d-flex justify-content-between">
+          <strong>{{ rr.responded_by or rec.addressee_short }}</strong>
+          <span class="badge bg-info text-dark">{{ rr.assessment }}</span>
+        </div>
+        <div class="text-muted mb-1">{{ rr.received_at }}</div>
+        <div>{{ rr.response_text }}</div>
+      </div>
+      {% else %}
+      <p class="text-muted small mb-0">No formal responses submitted yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card p-3">
+      <h6>Submit Official Response</h6>
+      <form method="post" class="row g-3">
+        <div class="col-12">
+          <label class="form-label">Response / Corrective Action Plan</label>
+          <textarea name="response_text" class="form-control" rows="5" required placeholder="Describe actions taken or planned..."></textarea>
+        </div>
+        {% if is_admin %}
+        <div class="col-12">
+          <label class="form-label">Authority Assessment (Admin)</label>
+          <select name="assessment" class="form-select">
+            {% for a in assessments %}
+            <option value="{{ a }}">{{ a }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="col-12">
+          <button class="btn btn-primary">Submit Response</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

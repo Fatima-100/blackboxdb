@@ -905,5 +905,402 @@ BEGIN
 END;
 GO
 
+/* ============================================================================
+   B19: RECOMMENDATIONS UPGRADE, RESPONSES & ANNEX 13 DEADLINES
+   ============================================================================ */
+
+-- What: Phase 2 upgrade of sp_IssueRecommendation supporting any addressee organisation (regulator, maker, ANSP, airline).
+-- Why:  keeps @airline_id as param 2 and @new_id as param 6 so every Phase 1 caller/test keeps working unchanged,
+--       while allowing @addressee_org_id (param 7) when issuing to PCAA, Airbus, PAA, etc.
+-- Who:  Member B (B19)
+CREATE OR ALTER PROCEDURE dbo.sp_IssueRecommendation
+    @incident_id      INT,
+    @airline_id       INT = NULL,
+    @text             VARCHAR(MAX),
+    @due_date         DATE = NULL,
+    @priority         VARCHAR(6) = 'Medium',
+    @new_id           INT = NULL OUTPUT,
+    @addressee_org_id INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @today DATE = CAST(GETDATE() AS DATE);
+    DECLARE @op_airline INT, @op_org INT, @next_num INT, @rec_no VARCHAR(20);
+    SELECT @op_airline = a.airline_id, @op_org = al.org_id
+      FROM dbo.Incident i
+      JOIN dbo.Aircraft a ON a.aircraft_id = i.aircraft_id
+      JOIN dbo.Airline al ON al.airline_id = a.airline_id
+     WHERE i.incident_id = @incident_id AND i.is_deleted = 0;
+
+    IF @op_airline IS NULL
+        THROW 50204, 'Incident not found.', 1;
+    IF @airline_id IS NULL AND @addressee_org_id IS NULL
+        THROW 50204, 'A safety recommendation must specify an airline or addressee organisation.', 1;
+
+    IF @airline_id IS NOT NULL
+    BEGIN
+        IF @op_airline <> @airline_id
+            THROW 50204, 'Recommendation must be addressed to the airline operating the incident aircraft.', 1;
+        IF @addressee_org_id IS NULL
+            SET @addressee_org_id = @op_org;
+    END
+
+    IF @addressee_org_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM ref.Organization WHERE org_id = @addressee_org_id)
+        THROW 50204, 'Addressee organisation does not exist.', 1;
+
+    IF @due_date IS NULL
+        SET @due_date = DATEADD(day, CASE WHEN @priority = 'High' THEN 30 ELSE 90 END, @today);
+    IF @due_date < @today
+        THROW 50204, 'Due date cannot be before issue date.', 1;
+
+    SELECT @next_num = COALESCE(MAX(TRY_CAST(SUBSTRING(rec_number, 10, 10) AS INT)), 0) + 1
+      FROM dbo.Safety_Recommendation
+     WHERE rec_number LIKE 'PAK-' + CAST(YEAR(@today) AS VARCHAR(4)) + '-%';
+    SET @rec_no = 'PAK-' + CAST(YEAR(@today) AS VARCHAR(4)) + '-' + RIGHT('000' + CAST(@next_num AS VARCHAR(10)), 4);
+
+    INSERT INTO dbo.Safety_Recommendation
+        (incident_id, airline_id, addressee_org_id, rec_number, rec_text, issued_date, due_date, priority, created_by)
+    VALUES
+        (@incident_id, @airline_id, @addressee_org_id, @rec_no, LTRIM(RTRIM(@text)), @today, @due_date, @priority,
+         COALESCE(CAST(SESSION_CONTEXT(N'app_user') AS VARCHAR(100)), SUSER_SNAME()));
+
+    SET @new_id = CAST(SCOPE_IDENTITY() AS INT);
+END;
+GO
+
+-- What: records a formal response from a safety recommendation addressee (Regulator, Airline, Manufacturer, or Admin).
+-- Why:  enforces addressee ownership (50362): only an active user of the addressee org/airline (or Admin) may reply.
+-- Who:  Member B (B19)
+CREATE OR ALTER PROCEDURE inv.sp_RecordRecResponse
+    @rec_id        INT,
+    @response_text NVARCHAR(MAX),
+    @user_id       INT,
+    @assessment    VARCHAR(20) = 'Awaiting Info',
+    @received_at   DATETIME2(0) = NULL,
+    @response_id   INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @rec_airline INT, @rec_org INT, @u_role VARCHAR(20), @u_airline INT, @u_org INT, @u_name VARCHAR(50);
+
+    SELECT @rec_airline = airline_id, @rec_org = addressee_org_id
+      FROM dbo.Safety_Recommendation
+     WHERE rec_id = @rec_id;
+    IF @rec_airline IS NULL AND @rec_org IS NULL
+        THROW 50204, 'Safety recommendation not found.', 1;
+
+    SELECT @u_role = role, @u_airline = airline_id, @u_name = username
+      FROM dbo.Users
+     WHERE user_id = @user_id AND is_active = 1;
+    IF @u_role IS NULL
+        THROW 50362, 'Active user account not found.', 1;
+
+    IF COL_LENGTH(N'dbo.Users', N'org_id') IS NOT NULL
+        EXEC sp_executesql N'SELECT @o = org_id FROM dbo.Users WHERE user_id = @uid',
+             N'@uid INT, @o INT OUTPUT', @uid = @user_id, @o = @u_org OUTPUT;
+
+    IF @u_role <> 'Admin'
+       AND NOT (
+           (@rec_org IS NOT NULL AND @u_org IS NOT NULL AND @u_org = @rec_org)
+           OR (@rec_airline IS NOT NULL AND @u_airline IS NOT NULL AND @u_airline = @rec_airline)
+       )
+        THROW 50362, 'Only the addressee organisation (or Admin) may reply to this recommendation.', 1;
+
+    IF LEN(LTRIM(RTRIM(ISNULL(@response_text, N'')))) = 0
+        THROW 50204, 'Response text cannot be empty.', 1;
+
+    BEGIN TRY
+        BEGIN TRAN;
+
+        INSERT INTO inv.Recommendation_Response (rec_id, received_at, response_text, assessment, responded_by)
+        VALUES (@rec_id, COALESCE(@received_at, SYSUTCDATETIME()), LTRIM(RTRIM(@response_text)), @assessment, @u_name);
+
+        SET @response_id = CAST(SCOPE_IDENTITY() AS INT);
+
+        UPDATE dbo.Safety_Recommendation
+           SET response_text = COALESCE(NULLIF(LTRIM(RTRIM(response_text)), ''), CAST(LTRIM(RTRIM(@response_text)) AS VARCHAR(MAX)))
+         WHERE rec_id = @rec_id;
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- What: open safety recommendations whose addressee has not replied within REC_REPLY_DAYS (Rule R11).
+-- Why:  replaces hard-coded 90 days with ref.Rule_Setting ('REC_REPLY_DAYS'); feeds /cases alerts and sp_CheckDeadlines.
+-- Who:  Member B (B19)
+CREATE OR ALTER VIEW inv.v_rec_reply_overdue
+AS
+SELECT r.rec_id,
+       r.rec_number,
+       r.incident_id,
+       v.investigation_id,
+       v.case_number,
+       r.airline_id,
+       r.addressee_org_id,
+       COALESCE(o.short_name, al.name) AS addressee_short,
+       COALESCE(o.name, al.name) AS addressee_name,
+       COALESCE(o.org_type, 'Operator') AS addressee_type,
+       r.priority,
+       r.issued_date,
+       r.due_date,
+       DATEADD(day, COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'REC_REPLY_DAYS'), 90), r.issued_date) AS reply_deadline_date,
+       DATEDIFF(day,
+                DATEADD(day, COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'REC_REPLY_DAYS'), 90), r.issued_date),
+                CAST(GETDATE() AS DATE)) AS days_overdue
+  FROM dbo.Safety_Recommendation r
+  LEFT JOIN dbo.Investigation v ON v.incident_id = r.incident_id
+  LEFT JOIN dbo.Airline al      ON al.airline_id = r.airline_id
+  LEFT JOIN ref.Organization o  ON o.org_id      = r.addressee_org_id
+ WHERE r.status = 'Open'
+   AND NOT EXISTS (SELECT 1 FROM inv.Recommendation_Response rr WHERE rr.rec_id = r.rec_id)
+   AND DATEADD(day, COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'REC_REPLY_DAYS'), 90), r.issued_date) < CAST(GETDATE() AS DATE);
+GO
+
+-- What: Annex 13 deadlines per open case — Preliminary (30d), Final (365d), Interim Statement anniversary (Rule R12), Consultation.
+-- Why:  Rule R12: if no Final report exists 12 months after the occurrence, an Interim Statement is due on every anniversary.
+-- Who:  Member B (B19)
+CREATE OR ALTER VIEW inv.v_case_deadlines
+AS
+WITH cfg AS (
+    SELECT COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'PRELIM_DAYS'), 30) AS prelim_days,
+           COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'FINAL_DAYS'), 365) AS final_days,
+           CAST(GETDATE() AS DATE) AS today
+),
+base AS (
+    SELECT v.investigation_id,
+           v.case_number,
+           v.current_stage,
+           v.lead_investigator_id,
+           i.incident_id,
+           i.incident_date,
+           cfg.today,
+           DATEADD(day, cfg.prelim_days, i.incident_date) AS prelim_due_date,
+           CAST(CASE WHEN EXISTS (SELECT 1 FROM inv.Report r
+                                   WHERE r.investigation_id = v.investigation_id
+                                     AND r.report_type = 'Preliminary' AND r.status = 'Published')
+                          OR v.current_stage IN ('PRELIM','ANALYSIS','DRAFT','CONSULT','FINAL','FOLLOWUP','CLOSED')
+                     THEN 1 ELSE 0 END AS BIT) AS prelim_met,
+           DATEADD(day, cfg.final_days, i.incident_date) AS final_due_date,
+           CAST(CASE WHEN EXISTS (SELECT 1 FROM inv.Report r
+                                   WHERE r.investigation_id = v.investigation_id
+                                     AND r.report_type = 'Final' AND r.status = 'Published')
+                          OR v.current_stage IN ('FINAL','FOLLOWUP','CLOSED')
+                     THEN 1 ELSE 0 END AS BIT) AS final_met,
+           CASE
+               WHEN DATEADD(year, DATEDIFF(year, i.incident_date, cfg.today), i.incident_date) > cfg.today
+               THEN DATEDIFF(year, i.incident_date, cfg.today) - 1
+               ELSE DATEDIFF(year, i.incident_date, cfg.today)
+           END AS years_elapsed,
+           (SELECT TOP (1) r.consult_deadline
+              FROM inv.Report r
+             WHERE r.investigation_id = v.investigation_id
+               AND r.report_type = 'Draft Final' AND r.status = 'In Consultation'
+             ORDER BY r.version_no DESC) AS consult_deadline
+      FROM dbo.Investigation v
+      JOIN dbo.Incident i ON i.incident_id = v.incident_id
+     CROSS JOIN cfg
+     WHERE i.is_deleted = 0
+       AND v.end_date IS NULL
+       AND COALESCE(v.current_stage, 'EVIDENCE') NOT IN ('FINAL','FOLLOWUP','CLOSED','NOT_INVESTIGATED')
+),
+calc AS (
+    SELECT b.*,
+           CAST(CASE WHEN b.final_met = 0
+                          AND b.final_due_date <= b.today
+                          AND b.years_elapsed >= 1
+                          AND NOT EXISTS (
+                              SELECT 1 FROM inv.Report r
+                               WHERE r.investigation_id = b.investigation_id
+                                 AND r.report_type = 'Interim Statement'
+                                 AND CAST(r.issued_at AS DATE) >= DATEADD(year, b.years_elapsed, b.incident_date))
+                     THEN 1 ELSE 0 END AS BIT) AS interim_due,
+           CASE WHEN b.final_met = 0 AND b.final_due_date <= b.today AND b.years_elapsed >= 1
+                THEN DATEADD(year, b.years_elapsed, b.incident_date)
+                ELSE NULL END AS next_interim_due_date
+      FROM base b
+)
+SELECT c.investigation_id,
+       c.case_number,
+       c.current_stage,
+       c.lead_investigator_id,
+       c.incident_id,
+       c.incident_date,
+       c.prelim_due_date,
+       c.prelim_met,
+       c.final_due_date,
+       c.final_met,
+       c.interim_due,
+       c.next_interim_due_date,
+       c.consult_deadline,
+       CASE
+           WHEN c.consult_deadline IS NOT NULL THEN 'Consultation'
+           WHEN c.prelim_met = 0               THEN 'Preliminary'
+           WHEN c.interim_due = 1              THEN 'Interim Statement'
+           WHEN c.final_met = 0                THEN 'Final'
+           ELSE NULL
+       END AS next_deadline_kind,
+       CASE
+           WHEN c.consult_deadline IS NOT NULL THEN c.consult_deadline
+           WHEN c.prelim_met = 0               THEN c.prelim_due_date
+           WHEN c.interim_due = 1              THEN c.next_interim_due_date
+           WHEN c.final_met = 0                THEN c.final_due_date
+           ELSE NULL
+       END AS next_deadline_date,
+       CAST(CASE
+           WHEN (CASE
+                     WHEN c.consult_deadline IS NOT NULL THEN c.consult_deadline
+                     WHEN c.prelim_met = 0               THEN c.prelim_due_date
+                     WHEN c.interim_due = 1              THEN c.next_interim_due_date
+                     WHEN c.final_met = 0                THEN c.final_due_date
+                     ELSE NULL
+                 END) < c.today THEN 1 ELSE 0 END AS BIT) AS is_overdue
+  FROM calc c;
+GO
+
+-- What: inline TVF returning the nearest Annex 13 deadline and Red/Amber/Green status for one case.
+-- Why:  used by inv.v_case_board so the case board cards always match inv.v_case_deadlines (Rule R12).
+-- Who:  Member B (B19)
+CREATE OR ALTER FUNCTION inv.fn_CaseNextDeadline (@investigation_id INT)
+RETURNS TABLE
+AS RETURN
+    SELECT d.next_deadline_kind,
+           d.next_deadline_date,
+           d.interim_due,
+           CASE
+               WHEN d.next_deadline_date IS NULL THEN 'Green'
+               WHEN d.next_deadline_date < CAST(GETDATE() AS DATE) THEN 'Red'
+               WHEN DATEDIFF(day, CAST(GETDATE() AS DATE), d.next_deadline_date) <= 14 THEN 'Amber'
+               ELSE 'Green'
+           END AS deadline_status
+      FROM inv.v_case_deadlines d
+     WHERE d.investigation_id = @investigation_id;
+GO
+
+-- Upgrade inv.v_case_board to read next_deadline_date and deadline_status from inv.fn_CaseNextDeadline.
+CREATE OR ALTER VIEW inv.v_case_board
+AS
+SELECT v.investigation_id,
+       v.incident_id,
+       v.case_number,
+       i.incident_date,
+       i.location,
+       i.severity,
+       i.fatalities,
+       i.occurrence_class,
+       i.category_code,
+       a.registration_no,
+       t.manufacturer + ' ' + t.model AS aircraft_model,
+       al.name AS operator_name,
+       dbo.fn_FlightScope(i.incident_id) AS flight_scope,
+       v.investigating_org_id,
+       org.short_name AS investigating_org,
+       org.name AS investigating_org_name,
+       v.investigation_level,
+       v.current_stage,
+       cs.name AS stage_name,
+       cs.stage_order,
+       cs.sla_days AS stage_sla_days,
+       last_h.changed_at AS stage_since,
+       COALESCE(DATEDIFF(day, last_h.changed_at, SYSDATETIME()), 0) AS days_in_stage,
+       v.lead_investigator_id,
+       lead.name AS iic_name,
+       v.start_date,
+       v.end_date,
+       v.probable_cause_summary,
+       dl.next_deadline_kind,
+       dl.next_deadline_date,
+       COALESCE(dl.interim_due, CAST(0 AS BIT)) AS interim_due,
+       COALESCE(dl.deadline_status, 'Green') AS deadline_status
+  FROM dbo.Investigation v
+  JOIN dbo.Incident i         ON i.incident_id     = v.incident_id
+  JOIN dbo.Aircraft a         ON a.aircraft_id     = i.aircraft_id
+  JOIN dbo.Airline al         ON al.airline_id     = a.airline_id
+  JOIN dbo.Aircraft_Type t    ON t.type_id         = a.type_id
+  JOIN dbo.Investigator lead  ON lead.investigator_id = v.lead_investigator_id
+  LEFT JOIN ref.Case_Stage cs ON cs.stage_code     = v.current_stage
+  LEFT JOIN ref.Organization org ON org.org_id     = v.investigating_org_id
+  OUTER APPLY (
+      SELECT TOP (1) h.changed_at
+        FROM inv.Case_Stage_History h
+       WHERE h.investigation_id = v.investigation_id
+       ORDER BY h.changed_at DESC, h.history_id DESC
+  ) last_h
+  OUTER APPLY inv.fn_CaseNextDeadline(v.investigation_id) dl
+ WHERE i.is_deleted = 0;
+GO
+
+-- What: creates daily Deadline notifications (no duplicates per user/record/day) for overdue cases and overdue rec replies.
+-- Why:  called by email_worker.py so the notification bell and email digests surface Annex 13 deadlines (R11/R12).
+-- Who:  Member B (B19)
+CREATE OR ALTER PROCEDURE inv.sp_CheckDeadlines
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @today DATE = CAST(GETDATE() AS DATE);
+
+    -- 1. Overdue case deadlines (Preliminary / Interim Statement / Consultation) -> IIC + active Admins
+    ;WITH top_cases AS (
+        SELECT TOP (50) investigation_id, case_number, lead_investigator_id,
+               next_deadline_kind, next_deadline_date
+          FROM inv.v_case_deadlines
+         WHERE is_overdue = 1
+         ORDER BY investigation_id DESC
+    )
+    INSERT INTO dbo.Notification (user_id, type, title, body, link_url, related_table, related_id)
+    SELECT u.user_id,
+           'Deadline',
+           LEFT(COALESCE(c.next_deadline_kind, 'Report') + ' overdue: ' + COALESCE(c.case_number, 'Case #' + CAST(c.investigation_id AS VARCHAR(12))), 120),
+           LEFT('Annex 13 deadline (' + CONVERT(VARCHAR(10), c.next_deadline_date, 23) + ') has passed.', 500),
+           '/case/' + CAST(c.investigation_id AS VARCHAR(12)) + '?tab=reports',
+           'Investigation',
+           c.investigation_id
+      FROM top_cases c
+      JOIN dbo.Users u ON u.is_active = 1
+                      AND (u.role = 'Admin' OR u.investigator_id = c.lead_investigator_id)
+     WHERE NOT EXISTS (
+         SELECT 1 FROM dbo.Notification n
+          WHERE n.user_id = u.user_id AND n.type = 'Deadline'
+            AND n.related_table = 'Investigation' AND n.related_id = c.investigation_id
+            AND CAST(n.created_at AS DATE) = @today);
+
+    -- 2. Overdue safety recommendation replies (Rule R11) -> IIC + active Admins
+    ;WITH top_recs AS (
+        SELECT TOP (50) r.rec_id, r.rec_number, r.incident_id, r.addressee_short,
+               r.reply_deadline_date, v.investigation_id, v.lead_investigator_id
+          FROM inv.v_rec_reply_overdue r
+          LEFT JOIN dbo.Investigation v ON v.investigation_id = r.investigation_id
+         ORDER BY r.rec_id DESC
+    )
+    INSERT INTO dbo.Notification (user_id, type, title, body, link_url, related_table, related_id)
+    SELECT u.user_id,
+           'Deadline',
+           LEFT('Recommendation reply overdue: ' + COALESCE(r.rec_number, '#' + CAST(r.rec_id AS VARCHAR(12))), 120),
+           LEFT('Addressee ' + COALESCE(r.addressee_short, 'Organisation') + ' has not replied since '
+                + CONVERT(VARCHAR(10), r.reply_deadline_date, 23) + '.', 500),
+           CASE WHEN r.investigation_id IS NOT NULL
+                THEN '/case/' + CAST(r.investigation_id AS VARCHAR(12)) + '?tab=recs'
+                ELSE '/rec/' + CAST(r.rec_id AS VARCHAR(12)) + '/response' END,
+           'Safety_Recommendation',
+           r.rec_id
+      FROM top_recs r
+      JOIN dbo.Users u ON u.is_active = 1
+                      AND (u.role = 'Admin' OR (r.lead_investigator_id IS NOT NULL AND u.investigator_id = r.lead_investigator_id))
+     WHERE NOT EXISTS (
+         SELECT 1 FROM dbo.Notification n
+          WHERE n.user_id = u.user_id AND n.type = 'Deadline'
+            AND n.related_table = 'Safety_Recommendation' AND n.related_id = r.rec_id
+            AND CAST(n.created_at AS DATE) = @today);
+END;
+GO
+
 PRINT 'objects_p2_b.sql done.';
 GO
