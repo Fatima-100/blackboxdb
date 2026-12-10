@@ -35,6 +35,9 @@ ERROR_MESSAGES = {
     # Member B - Phase 2 (50350-50399)
     50350: "This case stage change is not allowed for the current stage or your role.",
     50351: "Direct stage change blocked: move cases through the allowed workflow stages.",
+    50352: "Cannot open or update case (incident not triaged to Investigate, case already exists, or record missing).",
+    50353: "An Adviser must be linked to an Accredited Representative on the same case.",
+    50354: "This role can only be appointed for an organisation notified on this case.",
 }
 
 

@@ -154,3 +154,52 @@ GO
 
 PRINT 'schema_p2_case.sql (B15 part) done.';
 GO
+
+/* ---------- B16: STATE NOTIFICATIONS & CASE PARTICIPANTS ---------- */
+
+-- What: Annex 13 notification register - which States (and ICAO) must be or were notified for a case.
+-- Why:  State of Registry, Operator, Design, Manufacture and ICAO (above MTOW threshold) must be notified promptly.
+--       UNIQUE (investigation_id, org_id, notified_as) lets one body appear in two roles (e.g. BEA as Design and Manufacture)
+--       without duplicating the same role twice.
+-- Who:  Member B (B16)
+-- Types: notified_as VARCHAR(25) fits 'State of Manufacture' (20); sent_at_utc/acknowledged_at_utc DATETIME2(0) in UTC
+--        because international notices cross time zones; method VARCHAR(20) fits 'Diplomatic'.
+IF OBJECT_ID('inv.State_Notification', 'U') IS NULL
+CREATE TABLE inv.State_Notification (
+  notice_id           INT IDENTITY(1,1) CONSTRAINT pk_state_notification PRIMARY KEY,
+  investigation_id    INT          NOT NULL CONSTRAINT fk_state_notif_case REFERENCES dbo.Investigation(investigation_id),
+  org_id              INT          NOT NULL CONSTRAINT fk_state_notif_org  REFERENCES ref.Organization(org_id),
+  notified_as         VARCHAR(25)  NOT NULL,
+  sent_at_utc         DATETIME2(0) NULL,
+  acknowledged_at_utc DATETIME2(0) NULL,
+  method              VARCHAR(20)  NULL,
+  CONSTRAINT uq_state_notification UNIQUE (investigation_id, org_id, notified_as),
+  CONSTRAINT ck_state_notif_as     CHECK (notified_as IN ('State of Registry','State of Operator','State of Design','State of Manufacture','ICAO','State of Citizens')),
+  CONSTRAINT ck_state_notif_method CHECK (method IS NULL OR method IN ('AFTN','Email','Diplomatic','Portal','Phone','Letter')),
+  CONSTRAINT ck_state_notif_ack    CHECK (acknowledged_at_utc IS NULL OR (sent_at_utc IS NOT NULL AND acknowledged_at_utc >= sent_at_utc))
+);
+GO
+
+-- What: foreign accredited representatives, their advisers, experts and observers taking part in a case.
+-- Why:  self-reference parent_participant_id links an Adviser to their Accredited Representative (Plan 5.3 & 5.5),
+--       mirroring Annex 13 where advisers only participate through an accredited representative.
+--       user_id links external participants (like bea_rep) to a login account for row-level access control (B20).
+-- Who:  Member B (B16)
+-- Types: role VARCHAR(30) fits 'Accredited Representative' (25); person_name VARCHAR(100); appointed_at_utc DATETIME2(0) UTC.
+IF OBJECT_ID('inv.Case_Participant', 'U') IS NULL
+CREATE TABLE inv.Case_Participant (
+  participant_id        INT IDENTITY(1,1) CONSTRAINT pk_case_participant PRIMARY KEY,
+  investigation_id      INT          NOT NULL CONSTRAINT fk_participant_case   REFERENCES dbo.Investigation(investigation_id),
+  org_id                INT          NOT NULL CONSTRAINT fk_participant_org    REFERENCES ref.Organization(org_id),
+  role                  VARCHAR(30)  NOT NULL,
+  person_name           VARCHAR(100) NOT NULL,
+  appointed_at_utc      DATETIME2(0) NOT NULL CONSTRAINT df_participant_at DEFAULT SYSUTCDATETIME(),
+  parent_participant_id INT          NULL     CONSTRAINT fk_participant_parent REFERENCES inv.Case_Participant(participant_id),
+  user_id               INT          NULL     CONSTRAINT fk_participant_user   REFERENCES dbo.Users(user_id),
+  CONSTRAINT ck_participant_role CHECK (role IN ('Accredited Representative','Adviser','Expert','Observer','Technical Party')),
+  CONSTRAINT ck_participant_not_own_parent CHECK (parent_participant_id IS NULL OR parent_participant_id <> participant_id)
+);
+GO
+
+PRINT 'schema_p2_case.sql (B15 + B16) done.';
+GO
