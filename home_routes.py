@@ -31,7 +31,20 @@ def admin_data(p):
         officer=safe(p, "Officer KPIs", "SELECT * FROM dbo.v_dash_officer", one=True),
         audit=safe(p, "Recent changes", "SELECT TOP 8 table_name, record_id, action_type, column_name, changed_at, changed_by "
                                         "FROM Audit_Log ORDER BY changed_at DESC"),
-        notes=safe(p, "Latest import", "SELECT TOP 1 file_name, uploaded_by, uploaded_at, total_rows FROM Import_Batch ORDER BY uploaded_at DESC", one=True))
+        notes=safe(p, "Latest import", "SELECT TOP 1 file_name, uploaded_by, uploaded_at, total_rows FROM Import_Batch ORDER BY uploaded_at DESC", one=True),
+        case_stages=safe(p, "Cases by stage", """
+            SELECT s.stage_code, s.name, COUNT(i.investigation_id) AS n
+              FROM ref.Case_Stage s
+              LEFT JOIN dbo.Investigation i ON i.current_stage = s.stage_code
+             GROUP BY s.stage_code, s.name, s.stage_order
+             ORDER BY COALESCE(s.stage_order, 99)"""),
+        overdue_deadlines=safe(p, "Overdue deadlines", """
+            SELECT TOP 8 investigation_id, case_number, next_deadline_kind, next_deadline_date,
+                   DATEDIFF(day, CAST(GETDATE() AS DATE), next_deadline_date) AS days_remaining
+              FROM inv.v_case_deadlines
+             WHERE is_overdue = 1
+             ORDER BY next_deadline_date ASC"""),
+        rec_reply_overdue=safe(p, "Overdue rec replies", "SELECT COUNT(*) AS n FROM inv.v_rec_reply_overdue", one=True))
 
 
 def officer_data(p):
@@ -50,7 +63,16 @@ def investigator_data(p):
     cases = safe(p, "My cases", "SELECT investigation_id, incident_id, severity, location, team_role, start_date, days_running, overdue_recs "
                                 "FROM dbo.v_dash_investigator WHERE investigator_id = ? AND end_date IS NULL "
                                 "ORDER BY overdue_recs DESC, days_running DESC", (iid,))
-    return dict(linked=True, cases=cases,
+    p2_deadlines = safe(p, "Next Annex 13 deadlines", """
+        SELECT TOP 8 b.investigation_id, b.case_number, b.current_stage, b.next_deadline_kind, b.next_deadline_date,
+               DATEDIFF(day, CAST(GETDATE() AS DATE), b.next_deadline_date) AS days_remaining
+          FROM inv.v_case_board b
+          JOIN dbo.Investigation inv ON inv.investigation_id = b.investigation_id
+         WHERE (inv.lead_investigator_id = ?
+                OR EXISTS (SELECT 1 FROM dbo.Investigation_Team it WHERE it.investigation_id = inv.investigation_id AND it.investigator_id = ?))
+           AND COALESCE(b.current_stage, 'EVIDENCE') NOT IN ('CLOSED', 'NOT_INVESTIGATED')
+         ORDER BY CASE WHEN b.next_deadline_date IS NULL THEN 1 ELSE 0 END, b.next_deadline_date ASC""", (iid, iid))
+    return dict(linked=True, cases=cases, p2_deadlines=p2_deadlines,
                 work=safe(p, "My workload", "SELECT * FROM dbo.v_investigator_workload WHERE investigator_id = ?", (iid,), one=True),
                 total_overdue=sum(int(c["overdue_recs"] or 0) for c in cases))
 
@@ -71,7 +93,49 @@ def airline_data(p):
                 fatalities=sum(int(y["fatalities"] or 0) for y in years))
 
 
-BUILDERS = {"Admin": admin_data, "Officer": officer_data, "Investigator": investigator_data, "Airline": airline_data}
+def foreign_rep_data(p):
+    uid = session.get("user_id")
+    cases = safe(p, "My participating cases", """
+        SELECT b.investigation_id, b.case_number, b.incident_id, b.current_stage, b.location,
+               b.incident_date, b.next_deadline_kind, b.next_deadline_date
+          FROM inv.v_case_board b
+         CROSS APPLY dbo.fn_UserCanSeeCase(?, b.investigation_id)
+         ORDER BY b.incident_date DESC""", (uid,))
+    consultations = safe(p, "Open consultations", """
+        SELECT r.report_id, r.investigation_id, inv.case_number, r.report_type, r.version_no, r.consult_deadline,
+               DATEDIFF(day, CAST(GETUTCDATE() AS DATE), r.consult_deadline) AS days_left
+          FROM inv.Report r
+          JOIN dbo.Investigation inv ON inv.investigation_id = r.investigation_id
+         CROSS APPLY dbo.fn_UserCanSeeCase(?, r.investigation_id)
+         WHERE r.status = 'In Consultation'
+         ORDER BY r.consult_deadline ASC""", (uid,))
+    return dict(cases=cases, consultations=consultations)
+
+
+def regulator_data(p):
+    oid = session.get("org_id")
+    recs = safe(p, "Recommendations awaiting reply", """
+        SELECT TOP 20 r.rec_id, r.rec_number, r.incident_id, v.investigation_id, v.case_number,
+               r.priority, r.issued_date, r.due_date, r.status, r.rec_text,
+               CASE WHEN EXISTS (SELECT 1 FROM inv.Recommendation_Response rr WHERE rr.rec_id = r.rec_id) THEN 1 ELSE 0 END AS has_reply,
+               DATEDIFF(day, r.issued_date, CAST(GETDATE() AS DATE)) AS days_since_issued
+          FROM dbo.Safety_Recommendation r
+          LEFT JOIN dbo.Investigation v ON v.incident_id = r.incident_id
+         WHERE r.addressee_org_id = ? AND r.status = 'Open'
+         ORDER BY has_reply ASC, r.issued_date ASC""", (oid,))
+    overdue = safe(p, "Overdue replies",
+                   "SELECT rec_id, rec_number, days_overdue FROM inv.v_rec_reply_overdue WHERE addressee_org_id = ?", (oid,))
+    return dict(recs=recs, overdue=overdue)
+
+
+BUILDERS = {
+    "Admin": admin_data,
+    "Officer": officer_data,
+    "Investigator": investigator_data,
+    "Airline": airline_data,
+    "ForeignRep": foreign_rep_data,
+    "Regulator": regulator_data,
+}
 
 
 def home():
@@ -85,5 +149,5 @@ def home():
 
 
 def register(app, perms):
-    perms["home"] = ("Admin", "Investigator", "Officer", "Airline")
+    perms["home"] = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator")
     app.add_url_rule("/home", "home", home)

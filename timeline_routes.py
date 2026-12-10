@@ -15,9 +15,18 @@ from db import clean, get_db, query
 
 EVENT_STYLES = {
     "Incident":       {"color": "#dc2626", "bg": "#fee2e2", "label": "Incident"},
+    "Notification":   {"color": "#9333ea", "bg": "#f3e8ff", "label": "Notification"},
     "Investigation":  {"color": "#1d4ed8", "bg": "#dbeafe", "label": "Investigation"},
+    "Stage":          {"color": "#2563eb", "bg": "#dbeafe", "label": "Stage"},
+    "StateNotice":    {"color": "#0284c7", "bg": "#e0f2fe", "label": "State Notice"},
+    "Participant":    {"color": "#0891b2", "bg": "#cffafe", "label": "Participant"},
     "Team":           {"color": "#7c3aed", "bg": "#ede9fe", "label": "Team"},
     "Evidence":       {"color": "#0d9488", "bg": "#ccfbf1", "label": "Evidence"},
+    "Custody":        {"color": "#0f766e", "bg": "#ccfbf1", "label": "Custody"},
+    "Readout":        {"color": "#115e59", "bg": "#ccfbf1", "label": "Read-out"},
+    "Report":         {"color": "#15803d", "bg": "#dcfce7", "label": "Report"},
+    "Comment":        {"color": "#4338ca", "bg": "#e0e7ff", "label": "Comment"},
+    "ICAO":           {"color": "#0369a1", "bg": "#e0f2fe", "label": "ICAO"},
     "Recommendation": {"color": "#d97706", "bg": "#fef3c7", "label": "Recommendation"},
     "Summary":        {"color": "#059669", "bg": "#d1fae5", "label": "Summary"},
     "Chat":           {"color": "#4f46e5", "bg": "#e0e7ff", "label": "Chat"},
@@ -29,7 +38,8 @@ def incident_timeline(iid):
     inc = query(
         """SELECT i.incident_id, i.incident_date, i.location, i.severity, i.status,
                   i.phase_of_flight, i.fatalities, a.airline_id, al.name AS airline,
-                  a.registration_no AS registration, t.model
+                  a.registration_no AS registration, t.model,
+                  (SELECT TOP 1 inv.investigation_id FROM dbo.Investigation inv WHERE inv.incident_id = i.incident_id) AS case_id
              FROM dbo.Incident i
              JOIN dbo.Aircraft a      ON a.aircraft_id = i.aircraft_id
              JOIN dbo.Airline al      ON al.airline_id = a.airline_id
@@ -45,6 +55,17 @@ def incident_timeline(iid):
     if role == "Airline" and inc["airline_id"] != session.get("airline_id"):
         flash("You can only view timelines for incidents involving your own airline.", "danger")
         return redirect(url_for("incidents"))
+    if role in ("ForeignRep", "Regulator"):
+        allowed = query(
+            """SELECT TOP 1 inv.investigation_id
+                 FROM dbo.Investigation inv
+                CROSS APPLY dbo.fn_UserCanSeeCase(?, inv.investigation_id)
+                WHERE inv.incident_id = ?""",
+            (session.get("user_id"), iid),
+            one=True,
+        )
+        if not allowed:
+            return "Access denied: your organisation does not participate in this case.", 403
 
     events = []
     err = None
@@ -85,6 +106,6 @@ def incident_timeline(iid):
 
 
 def register(app, perms):
-    ALL = ("Admin", "Investigator", "Officer", "Airline")
+    ALL = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator")
     perms["incident_timeline"] = ALL
     app.add_url_rule("/incident/<int:iid>/timeline", "incident_timeline", incident_timeline)
