@@ -42,6 +42,11 @@
                 <div>
                   <span class="badge bg-primary me-1">#{{ c.step_no }}</span>
                   <b>{{ c.from_org_short }}</b> ({{ c.from_location }}) &rarr; <b>{{ c.to_org_short }}</b> ({{ c.to_location }})
+                  {% if c.receipt_status == 'Pending' %}
+                    <span class="badge bg-warning text-dark ms-1">Pending Receipt</span>
+                  {% else %}
+                    <span class="badge bg-success ms-1">Confirmed</span>
+                  {% endif %}
                 </div>
                 <span class="badge bg-info text-dark">{{ c.purpose }}</span>
               </div>
@@ -50,6 +55,17 @@
                 {% if c.seal_no %} &middot; Seal: <code>{{ c.seal_no }}</code>{% endif %}
                 &middot; Held: <b>{{ c.hours_held }} h</b>
               </div>
+              {% if c.receipt_status == 'Pending' and can_edit %}
+                <form method="post" action="/case/{{ inv_id }}/evidence/{{ item.item_id }}/confirm/{{ c.transfer_id }}" class="mt-2 d-flex align-items-center gap-2">
+                  <input type="hidden" name="seal_verified" value="1">
+                  <button class="btn btn-sm btn-success" type="submit" {{ 'disabled title="Two-person integrity: a different user must confirm receipt"' if c.initiated_by_user_id == session.get('user_id') }}>
+                    Confirm Custody Receipt (Seal Intact)
+                  </button>
+                  {% if c.initiated_by_user_id == session.get('user_id') %}
+                    <span class="small text-danger">A second user must confirm (Rule R15).</span>
+                  {% endif %}
+                </form>
+              {% endif %}
             </div>
           {% else %}
             <div class="text-muted small">No custody transfers recorded.</div>
@@ -120,6 +136,10 @@
               <label class="form-label small fw-semibold">Received By *</label>
               <input class="form-control form-control-sm" name="received_by" required placeholder="Lab Courier / Officer">
             </div>
+          </div>
+          <div class="form-check mb-3 small">
+            <input class="form-check-input" type="checkbox" name="require_confirmation" value="1" id="reqConf" checked>
+            <label class="form-check-label" for="reqConf">Require two-person receipt confirmation (Rule R15)</label>
           </div>
           <button class="btn btn-primary btn-sm w-100" type="submit">Append Custody Transfer</button>
         </form>

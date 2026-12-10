@@ -85,8 +85,8 @@ def public_portal():
         categories=categories,
         years=years,
         filters={"year": year, "operator": operator, "category": category},
-        chart_yearly_json=json.dumps(chart_yearly),
-        chart_scope_json=json.dumps(chart_scope),
+        chart_yearly=chart_yearly,
+        chart_scope=chart_scope,
     )
 
 
@@ -96,8 +96,8 @@ def public_report_detail(report_id):
         # Draft, withdrawn, or non-existent reports NEVER leak through /public
         abort(404)
     if request.args.get("download") == "1" and rep.get("file_path"):
-        abs_path = os.path.normpath(os.path.join(BASE_DIR, rep["file_path"]))
-        if abs_path.startswith(BASE_DIR) and os.path.isfile(abs_path):
+        abs_path = os.path.realpath(os.path.join(BASE_DIR, rep["file_path"]))
+        if os.path.commonpath([os.path.realpath(BASE_DIR), abs_path]) == os.path.realpath(BASE_DIR) and os.path.isfile(abs_path):
             return send_file(abs_path, as_attachment=True)
     return render_template("public_report.html", r=rep)
 

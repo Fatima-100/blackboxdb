@@ -1,0 +1,217 @@
+<div class="row g-4">
+  <div class="col-lg-7">
+    {# ---- 1. Initial Scene Assessment ---- #}
+    <div class="card shadow-sm mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>Initial Accident Scene Assessment</b>
+        {% if scene %}
+          <span class="badge {{ 'bg-danger' if scene.post_impact_fire else 'bg-success' }}">
+            {{ 'Post-Impact Fire' if scene.post_impact_fire else 'No Post-Impact Fire' }}
+          </span>
+        {% endif %}
+      </div>
+      <div class="card-body small">
+        {% if scene %}
+          <dl class="row mb-0">
+            <dt class="col-4">IIC Team Arrived (UTC)</dt><dd class="col-8">{{ scene.arrived_at_utc }}</dd>
+            <dt class="col-4">Perimeter Secured By</dt><dd class="col-8">{{ scene.perimeter_secured_by }} {% if scene.perimeter_radius_m %}({{ scene.perimeter_radius_m }} m radius){% endif %}</dd>
+            <dt class="col-4">Wreckage Pattern</dt><dd class="col-8"><span class="badge bg-dark">{{ scene.wreckage_distribution }}</span></dd>
+            <dt class="col-4">Ground / 3rd-Party Damage</dt><dd class="col-8">{{ scene.ground_damage_summary or '-' }}</dd>
+            <dt class="col-4">Site Hazards</dt><dd class="col-8">{{ scene.hazards_noted or '-' }}</dd>
+            <dt class="col-4">Initial Observations</dt><dd class="col-8">{{ scene.initial_observations }}</dd>
+          </dl>
+        {% else %}
+          <div class="text-muted">No initial scene assessment recorded yet.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ---- 2. First Responders ---- #}
+    <div class="card shadow-sm mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>First Responders &amp; Emergency Reaction ({{ responders|length }})</b>
+        <span class="small text-muted">ICAO ARFF target: &le; 3 min</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead class="table-light">
+            <tr><th>Agency</th><th>Response Time</th><th>Actions Taken</th><th>Assisted</th></tr>
+          </thead>
+          <tbody>
+          {% for r in responders %}
+            <tr>
+              <td>
+                <b>{{ r.agency_name }}</b><br>
+                <span class="badge bg-secondary">{{ r.agency_type }}</span>
+              </td>
+              <td>
+                <span class="badge {{ 'bg-success' if r.response_minutes <= 3 else ('bg-warning text-dark' if r.response_minutes <= 15 else 'bg-danger') }}">
+                  {{ r.response_minutes }} min
+                </span>
+                <div class="text-muted" style="font-size:.72rem">{{ r.arrived_at_utc.strftime('%H:%M UTC') if r.arrived_at_utc else '' }}</div>
+              </td>
+              <td>{{ r.actions_taken }}</td>
+              <td>{{ r.casualties_assisted }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3">No first-responder logs recorded yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {# ---- 3. Eyewitness Accounts ---- #}
+    <div class="card shadow-sm">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>Eyewitness &amp; Survivor Accounts ({{ witnesses|length }})</b>
+        <span class="badge bg-danger">Annex 13 &sect;5.12 Anonymised</span>
+      </div>
+      <div class="list-group list-group-flush small">
+        {% for w in witnesses %}
+          <div class="list-group-item">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <div>
+                <span class="badge bg-dark me-1">{{ w.witness_code }}</span>
+                <b>{{ w.witness_role }}</b> &middot; <span class="text-muted">{{ w.vantage_location }}</span>
+              </div>
+              {% if w.corroborated_item_code %}
+                <a class="badge text-bg-light border text-decoration-none" href="/case/{{ inv_id }}/evidence/{{ w.corroborated_by_item_id }}">
+                  Corroborated by <code>{{ w.corroborated_item_code }}</code>
+                </a>
+              {% endif %}
+            </div>
+            <div><b>What they saw/heard:</b> {{ w.what_seen_heard }}</div>
+            {% if w.actions_taken %}<div class="text-muted mt-1"><b>How they responded:</b> {{ w.actions_taken }}</div>{% endif %}
+          </div>
+        {% else %}
+          <div class="list-group-item text-muted">No eyewitness accounts visible for your role yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    {% if can_edit_scene %}
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-dark text-white"><b>Log Eyewitness / Survivor Account</b></div>
+      <div class="card-body">
+        <form method="post" action="/case/{{ inv_id }}/scene/witness">
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Witness Role *</label>
+              <select class="form-select form-select-sm" name="witness_role" required>
+                {% for wr in witness_roles %}<option value="{{ wr }}">{{ wr }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Vantage Location *</label>
+              <input class="form-control form-control-sm" name="vantage_location" required placeholder="e.g. 500m E of RWY 25L">
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">What They Saw / Heard *</label>
+            <textarea class="form-control form-control-sm" rows="2" name="what_seen_heard" required placeholder="No personal names — observations only..."></textarea>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">How They Responded</label>
+            <input class="form-control form-control-sm" name="actions_taken" placeholder="e.g. Called emergency services / evacuated cabin">
+          </div>
+          <div class="mb-3">
+            <label class="form-label small">Corroborating Evidence (same case)</label>
+            <select class="form-select form-select-sm" name="corroborated_by_item_id">
+              <option value="">-- None --</option>
+              {% for ev in scene_evidence %}<option value="{{ ev.item_id }}">{{ ev.item_code }} [{{ ev.item_type }}]</option>{% endfor %}
+            </select>
+          </div>
+          <button class="btn btn-primary btn-sm w-100" type="submit">Save Protected Eyewitness Account</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-secondary text-white"><b>Add First Responder Log</b></div>
+      <div class="card-body">
+        <form method="post" action="/case/{{ inv_id }}/scene/responder">
+          <div class="row g-2 mb-2">
+            <div class="col-7">
+              <label class="form-label small fw-semibold">Agency Name *</label>
+              <input class="form-control form-control-sm" name="agency_name" required placeholder="e.g. Jinnah Airport ARFF">
+            </div>
+            <div class="col-5">
+              <label class="form-label small fw-semibold">Type *</label>
+              <select class="form-select form-select-sm" name="agency_type" required>
+                {% for at in agency_types %}<option value="{{ at }}">{{ at }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Notified (UTC) *</label>
+              <input class="form-control form-control-sm" type="datetime-local" name="notified_at_utc" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Arrived (UTC) *</label>
+              <input class="form-control form-control-sm" type="datetime-local" name="arrived_at_utc" required>
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-8">
+              <label class="form-label small fw-semibold">Actions Taken *</label>
+              <input class="form-control form-control-sm" name="actions_taken" required placeholder="Fire suppression, triage, cordon...">
+            </div>
+            <div class="col-4">
+              <label class="form-label small">Assisted</label>
+              <input class="form-control form-control-sm" type="number" min="0" name="casualties_assisted" value="0">
+            </div>
+          </div>
+          <button class="btn btn-dark btn-sm w-100" type="submit">Log Responder Arrival</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-header"><b>Update Scene Assessment</b></div>
+      <div class="card-body">
+        <form method="post" action="/case/{{ inv_id }}/scene/assessment">
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Team Arrived (UTC) *</label>
+              <input class="form-control form-control-sm" type="datetime-local" name="arrived_at_utc" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Wreckage Pattern *</label>
+              <select class="form-select form-select-sm" name="wreckage_distribution">
+                {% for wd in wreckage_dists %}<option value="{{ wd }}" {{ 'selected' if scene and scene.wreckage_distribution == wd }}>{{ wd }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-7">
+              <label class="form-label small fw-semibold">Perimeter Secured By *</label>
+              <input class="form-control form-control-sm" name="perimeter_secured_by" required value="{{ scene.perimeter_secured_by if scene else '' }}" placeholder="e.g. Local Police & ASF">
+            </div>
+            <div class="col-5">
+              <label class="form-label small">Radius (m)</label>
+              <input class="form-control form-control-sm" type="number" min="0" name="perimeter_radius_m" value="{{ scene.perimeter_radius_m if scene and scene.perimeter_radius_m is not none else '' }}">
+            </div>
+          </div>
+          <div class="form-check mb-2 small">
+            <input class="form-check-input" type="checkbox" name="post_impact_fire" value="1" id="pif" {{ 'checked' if scene and scene.post_impact_fire }}>
+            <label class="form-check-label" for="pif">Post-impact fire occurred</label>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Ground / Third-Party Damage</label>
+            <input class="form-control form-control-sm" name="ground_damage_summary" value="{{ scene.ground_damage_summary if scene else '' }}">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Initial Observations *</label>
+            <textarea class="form-control form-control-sm" rows="2" name="initial_observations" required>{{ scene.initial_observations if scene else '' }}</textarea>
+          </div>
+          <button class="btn btn-outline-primary btn-sm w-100" type="submit">Save Scene Assessment</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>

@@ -42,6 +42,7 @@ CLAUSES = [
     ("Window Functions", "ROW_NUMBER, RANK, DENSE_RANK, NTILE", ["Q42", "Q43", "Q55", "v_conversation_latest"]),
     ("Window Functions", "LAG, LEAD, Running SUM OVER", ["Q44", "Q45", "Q46", "inv.v_evidence_chain", "v_cause_trend"]),
     ("Phase 2 (A)", "CREATE SCHEMA, OUTER APPLY, STRING_SPLIT, HASHBYTES", ["schema_p2_ref.sql", "occ.v_triage_queue", "inv.sp_AddFinding", "inv.sp_BuildICAOReport"]),
+    ("Phase 3 (A)", "Computed Column, Self-Join Event Chain, 4x4 Injury ROLLUP, Two-Person Custody", ["Q56", "Q57", "Q58", "Q59", "Q60"]),
     ("Phase 2 (B)", "SEQUENCE, State Machine, Filtered Unique Indexes, Multi-Schema RLS", ["schema_p2_case.sql", "inv.sp_OpenCase", "inv.trg_comment_window", "security_p2.sql"]),
     ("Procedural & Lab", "DML (MERGE/OUTPUT), DDL, Transactions, Cursor, Dynamic SQL", ["sql_lab.sql", "sp_EscalateOverdue", "sp_SearchIncidents"]),
 ]

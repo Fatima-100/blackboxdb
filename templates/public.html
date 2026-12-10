@@ -113,8 +113,8 @@
 
 <script>
 (function() {
-  const yearly = {{ chart_yearly_json|safe }};
-  const scope = {{ chart_scope_json|safe }};
+  const yearly = {{ chart_yearly|tojson }};
+  const scope = {{ chart_scope|tojson }};
   const colors = ['#dc3545', '#fd7e14', '#0d6efd'];
   if (document.getElementById('chartYearly')) {
     new Chart(document.getElementById('chartYearly'), {

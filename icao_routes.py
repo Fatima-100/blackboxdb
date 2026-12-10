@@ -105,6 +105,10 @@ def icao_download(inv_id, sub_id):
 def icao_mark_sent(inv_id, sub_id):
     if session.get("role") != "Admin":
         abort(403)
+    own = query("SELECT 1 AS ok FROM inv.ICAO_Submission WHERE submission_id = ? AND investigation_id = ?",
+                (sub_id, inv_id), one=True)
+    if not own:
+        abort(404)
     c = conn()
     cur = c.cursor()
     try:

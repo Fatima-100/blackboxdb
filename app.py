@@ -360,6 +360,8 @@ import icao_routes
 icao_routes.register(app, PERMS)
 import public_routes
 public_routes.register(app, PERMS)
+import scene_routes
+scene_routes.register(app, PERMS)
 import report_routes
 report_routes.register(app, PERMS)
 import rec_routes

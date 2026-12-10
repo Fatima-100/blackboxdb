@@ -48,6 +48,12 @@ ERROR_MESSAGES = {
     50312: "Closed case is read-only: evidence, custody, and findings cannot be changed.",
     50313: "Only Admin may mark an ICAO submission as Sent.",
     50314: "Investigation case not found.",
+    # Member A - Phase 3 (50400-50449)
+    50400: "Corroborating evidence item must belong to the same investigation case.",
+    50401: "First responder arrival time cannot precede notification time or occurrence date.",
+    50402: "Two-person integrity: the user confirming custody receipt cannot be the initiator.",
+    50403: "An occurrence with Fatal counts in the Injury Matrix must be classed as Accident.",
+    50404: "This aircraft or CICTT event-chain category is already linked to the occurrence.",
     # Member B - Phase 2 (50350-50399)
     50350: "This case stage change is not allowed for the current stage or your role.",
     50351: "Direct stage change blocked: move cases through the allowed workflow stages.",

@@ -1,0 +1,141 @@
+<div class="row g-4">
+  {# ---- 1. Official Annex 13 4x4 Injury Matrix ---- #}
+  <div class="col-lg-7">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>ICAO Annex 13 Injury Matrix (4&times;4)</b>
+        <span class="badge bg-danger">Total Fatal: {{ injury_totals.fatal }}</span>
+      </div>
+      <div class="card-body p-0">
+        <form method="post" action="/case/{{ inv_id }}/injuries">
+          <div class="table-responsive">
+            <table class="table table-bordered align-middle mb-0 small text-center">
+              <thead class="table-light">
+                <tr>
+                  <th class="text-start">Person Group</th>
+                  <th class="text-danger">Fatal</th>
+                  <th class="text-warning">Serious</th>
+                  <th>Minor</th>
+                  <th>None</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for m in injury_matrix %}
+                {% set k = m.person_group.lower().replace(' ', '_').replace('/', '_') %}
+                <tr>
+                  <td class="text-start fw-semibold">{{ m.person_group }}</td>
+                  {% if can_edit_scene %}
+                    <td><input class="form-control form-control-sm text-center" type="number" min="0" name="fatal_{{ k }}" value="{{ m.fatal_count }}"></td>
+                    <td><input class="form-control form-control-sm text-center" type="number" min="0" name="serious_{{ k }}" value="{{ m.serious_count }}"></td>
+                    <td><input class="form-control form-control-sm text-center" type="number" min="0" name="minor_{{ k }}" value="{{ m.minor_count }}"></td>
+                    <td><input class="form-control form-control-sm text-center" type="number" min="0" name="none_{{ k }}" value="{{ m.none_count }}"></td>
+                  {% else %}
+                    <td>{{ m.fatal_count }}</td><td>{{ m.serious_count }}</td><td>{{ m.minor_count }}</td><td>{{ m.none_count }}</td>
+                  {% endif %}
+                  <td class="fw-bold">{{ m.row_total }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+              <tfoot class="table-secondary fw-bold">
+                <tr>
+                  <td class="text-start">TOTAL</td>
+                  <td>{{ injury_totals.fatal }}</td>
+                  <td>{{ injury_totals.serious }}</td>
+                  <td>{{ injury_totals.minor }}</td>
+                  <td>{{ injury_totals.none }}</td>
+                  <td>{{ injury_totals.total }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          {% if can_edit_scene %}
+            <div class="p-2 text-end">
+              <button class="btn btn-sm btn-primary" type="submit">Save &amp; Sync Injury Matrix</button>
+            </div>
+          {% endif %}
+        </form>
+      </div>
+    </div>
+
+    {# ---- 2. Ordered CICTT Event Chain ---- #}
+    <div class="card shadow-sm">
+      <div class="card-header"><b>CICTT Occurrence Event Chain (Ordered Sequence)</b></div>
+      <div class="card-body small">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          {% for ev in event_chain %}
+            <div class="border rounded px-2 py-1 bg-light">
+              <span class="badge bg-dark me-1">{{ ev.sequence_no }}</span>
+              <b>{{ ev.category_code }}</b> &mdash; {{ ev.category_name }}
+              {% if ev.notes %}<div class="text-muted" style="font-size:.75rem">{{ ev.notes }}</div>{% endif %}
+            </div>
+            {% if not loop.last %}<span class="fw-bold text-primary">&rarr;</span>{% endif %}
+          {% else %}
+            <span class="text-muted">No CICTT categories recorded yet.</span>
+          {% endfor %}
+        </div>
+        {% if can_edit_scene %}
+        <form method="post" action="/case/{{ inv_id }}/category/add" class="row g-2">
+          <div class="col-md-5">
+            <select class="form-select form-select-sm" name="category_code" required>
+              {% for c in all_categories %}<option value="{{ c.category_code }}">{{ c.category_code }} &mdash; {{ c.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-5">
+            <input class="form-control form-control-sm" name="notes" placeholder="Event step note...">
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-sm btn-outline-primary w-100" type="submit">Append</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {# ---- 3. Multi-Aircraft Involved ---- #}
+  <div class="col-lg-5">
+    <div class="card shadow-sm">
+      <div class="card-header"><b>Aircraft Involved ({{ aircraft_involved|length }})</b></div>
+      <div class="list-group list-group-flush small">
+        {% for ac in aircraft_involved %}
+          <div class="list-group-item d-flex justify-content-between align-items-center">
+            <div>
+              <b><code>{{ ac.registration_no }}</code></b> &mdash; {{ ac.manufacturer }} {{ ac.model }}
+              <div class="text-muted">{{ ac.airline }} &middot; MTOW: {{ ac.mtow_kg or '?' }} kg</div>
+            </div>
+            <div class="text-end">
+              <span class="badge bg-dark">{{ ac.aircraft_role }}</span><br>
+              <span class="badge {{ 'bg-danger' if ac.damage_level=='Destroyed' else 'bg-secondary' }} mt-1">{{ ac.damage_level }}</span>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+      {% if can_edit_scene %}
+      <div class="card-body border-top">
+        <div class="fw-semibold small mb-2">Link Secondary / Ground Aircraft (MAC / RI)</div>
+        <form method="post" action="/case/{{ inv_id }}/aircraft/add" class="row g-2">
+          <div class="col-12">
+            <select class="form-select form-select-sm" name="aircraft_id" required>
+              {% for a in all_aircraft %}<option value="{{ a.aircraft_id }}">{{ a.registration_no }} &mdash; {{ a.airline }} ({{ a.model }})</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-6">
+            <select class="form-select form-select-sm" name="aircraft_role">
+              {% for r in aircraft_roles %}<option value="{{ r }}" {{ 'selected' if r=='Secondary' }}>{{ r }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-6">
+            <select class="form-select form-select-sm" name="damage_level">
+              {% for d in damage_levels %}<option value="{{ d }}">{{ d }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <button class="btn btn-sm btn-outline-dark w-100" type="submit">Add Aircraft to Occurrence</button>
+          </div>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>

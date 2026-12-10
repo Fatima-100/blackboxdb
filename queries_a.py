@@ -376,6 +376,89 @@ SELECT step_no, holder_org, to_location, purpose, transferred_at, custody_path
  ORDER BY days_past_12m DESC""",
   "why": "Enforces Annex 13 §6.6 (Rule R12) using the configurable FINAL_DAYS rule in ref.Rule_Setting with DATEADD and CASE.",
   "if_removed": "Without DATEADD against ref.Rule_Setting, the 12-month Annex 13 deadline would have to be hard-coded."},
+
+ {"id": "Q56", "clause": "GROUP BY, AVG, CASE (Computed Column)",
+  "question": "First-responder average arrival time (minutes) by agency type compared against the ICAO 3-minute ARFF benchmark.",
+  "sql": """SELECT agency_type,
+       COUNT(*) AS responses,
+       AVG(CAST(response_minutes AS FLOAT)) AS avg_response_min,
+       MIN(response_minutes) AS fastest_min,
+       MAX(response_minutes) AS slowest_min,
+       CASE
+         WHEN agency_type = 'ARFF' AND AVG(CAST(response_minutes AS FLOAT)) <= 3.0 THEN 'Meets ICAO 3-min ARFF Target'
+         WHEN agency_type = 'ARFF' THEN 'Exceeds ICAO 3-min Target'
+         ELSE 'External Support Agency'
+       END AS benchmark_status
+  FROM inv.First_Responder_Log
+ GROUP BY agency_type
+ ORDER BY avg_response_min ASC""",
+  "why": "Evaluates emergency response speed using the computed response_minutes column on inv.First_Responder_Log.",
+  "if_removed": "Without GROUP BY and CASE, agency response benchmarks could not be compared systematically."},
+
+ {"id": "Q57", "clause": "STRING_AGG, HAVING COUNT(*) > 1",
+  "question": "Multi-aircraft occurrences (midair collisions / runway incursions) listing all involved registrations and damage levels.",
+  "sql": """WITH multi AS (
+  SELECT incident_id, COUNT(*) AS aircraft_count
+    FROM dbo.Incident_Aircraft
+   GROUP BY incident_id
+  HAVING COUNT(*) > 1
+)
+SELECT m.incident_id, i.incident_date, i.occurrence_class, i.location,
+       m.aircraft_count,
+       STRING_AGG(a.registration_no + ' [' + ia.aircraft_role + ', ' + ia.damage_level + ']', '; ') AS aircraft_summary
+  FROM multi m
+  JOIN dbo.Incident i           ON i.incident_id  = m.incident_id
+  JOIN dbo.Incident_Aircraft ia ON ia.incident_id = m.incident_id
+  JOIN dbo.Aircraft a           ON a.aircraft_id  = ia.aircraft_id
+ GROUP BY m.incident_id, i.incident_date, i.occurrence_class, i.location, m.aircraft_count
+ ORDER BY i.incident_date DESC""",
+  "why": "Demonstrates the Phase 3 M:N dbo.Incident_Aircraft model for multi-aircraft safety occurrences.",
+  "if_removed": "Without HAVING COUNT(*) > 1, single-aircraft occurrences would drown out multi-aircraft events."},
+
+ {"id": "Q58", "clause": "SELF JOIN, GROUP BY",
+  "question": "Ordered 2-step CICTT event-chain transitions (e.g. ARC -> SCF-PP) across occurrences.",
+  "sql": """SELECT c1.category_code + ' -> ' + c2.category_code AS transition_chain,
+       oc1.name AS first_event,
+       oc2.name AS next_event,
+       COUNT(*) AS occurrences
+  FROM dbo.Incident_Category c1
+  JOIN dbo.Incident_Category c2
+    ON c2.incident_id = c1.incident_id
+   AND c2.sequence_no = c1.sequence_no + 1
+  JOIN ref.Occurrence_Category oc1 ON oc1.category_code = c1.category_code
+  JOIN ref.Occurrence_Category oc2 ON oc2.category_code = c2.category_code
+ GROUP BY c1.category_code, c2.category_code, oc1.name, oc2.name
+ ORDER BY occurrences DESC, transition_chain""",
+  "why": "Uses a self-join on dbo.Incident_Category to reveal how initial hazards escalate into secondary accident events.",
+  "if_removed": "Without self-joining sequence_no to sequence_no + 1, you cannot see ordered event escalation."},
+
+ {"id": "Q59", "clause": "GROUP BY ROLLUP",
+  "question": "Annex 13 Injury Matrix totals by person group (Flight Crew, Cabin Crew, Passengers, Ground) with grand total.",
+  "sql": """SELECT ISNULL(person_group, 'ALL GROUPS (TOTAL)') AS person_group,
+       SUM(fatal_count)   AS fatal,
+       SUM(serious_count) AS serious,
+       SUM(minor_count)   AS minor,
+       SUM(none_count)    AS uninjured
+  FROM dbo.Incident_Injury_Matrix
+ GROUP BY ROLLUP(person_group)""",
+  "why": "Produces the official Annex 13 casualty breakdown with a SQL ROLLUP grand-total row.",
+  "if_removed": "Without ROLLUP, totals across Crew, Passengers, and Ground would require a second query."},
+
+ {"id": "Q60", "clause": "WHERE Filter, DATEDIFF",
+  "question": "In-transit (Pending) two-person custody handovers awaiting receiver confirmation and hours in transit.",
+  "sql": """SELECT ct.transfer_id, e.item_code, e.item_type,
+       fo.short_name AS from_org, to_o.short_name AS to_org,
+       ct.to_location, ct.seal_no, ct.handed_by, ct.received_by,
+       ct.transferred_at,
+       DATEDIFF(HOUR, ct.transferred_at, SYSUTCDATETIME()) AS hours_in_transit
+  FROM inv.Custody_Transfer ct
+  JOIN inv.Evidence_Item e   ON e.item_id   = ct.item_id
+  JOIN ref.Organization fo   ON fo.org_id   = ct.from_org_id
+  JOIN ref.Organization to_o ON to_o.org_id = ct.to_org_id
+ WHERE ct.receipt_status = 'Pending'
+ ORDER BY ct.transferred_at ASC""",
+  "why": "Monitors evidence currently in transit awaiting second-person receipt verification (Rule R15).",
+  "if_removed": "Without tracking receipt_status = 'Pending', unconfirmed handovers could go unnoticed."},
 ]
 
 TAGS = [q["clause"] for q in QUERIES]

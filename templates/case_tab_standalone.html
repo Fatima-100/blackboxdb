@@ -13,12 +13,18 @@
 </div>
 
 <ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link {{ 'active' if active_tab=='scene' }}" href="/case/{{ inv_id }}/scene">Scene &amp; Witnesses</a></li>
+  <li class="nav-item"><a class="nav-link {{ 'active' if active_tab=='injuries' }}" href="/case/{{ inv_id }}/injuries">Injuries &amp; Event Chain</a></li>
   <li class="nav-item"><a class="nav-link {{ 'active' if active_tab=='evidence' }}" href="/case/{{ inv_id }}/evidence">Evidence &amp; Custody</a></li>
   <li class="nav-item"><a class="nav-link {{ 'active' if active_tab=='findings' }}" href="/case/{{ inv_id }}/findings">Findings</a></li>
   <li class="nav-item"><a class="nav-link {{ 'active' if active_tab=='icao' }}" href="/case/{{ inv_id }}/icao">ICAO Reporting</a></li>
 </ul>
 
-{% if active_tab == 'evidence' %}
+{% if active_tab == 'scene' %}
+  {% include "case/_tab_scene.html" %}
+{% elif active_tab == 'injuries' %}
+  {% include "case/_tab_injuries.html" %}
+{% elif active_tab == 'evidence' %}
   {% include "case/_tab_evidence.html" %}
 {% elif active_tab == 'findings' %}
   {% include "case/_tab_findings.html" %}

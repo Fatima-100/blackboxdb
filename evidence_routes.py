@@ -37,13 +37,19 @@ def _check_case_access(inv_id):
     role = session.get("role")
     if role not in EVIDENCE_VIEW_ROLES:
         abort(403)
-    # If Member B's fn_UserCanSeeCase exists, enforce it for non-Admin/Officer/Investigator
-    if role == "ForeignRep":
+    if role not in ("Admin", "Officer", "Investigator"):
         has_fn = query("SELECT OBJECT_ID(N'dbo.fn_UserCanSeeCase', N'IF') AS oid", one=True)
         if has_fn and has_fn["oid"]:
             ok = query("SELECT 1 AS ok FROM dbo.fn_UserCanSeeCase(?, ?)", (session["user_id"], inv_id), one=True)
             if not ok:
                 abort(403)
+
+
+def _assert_item_in_case(inv_id, item_id):
+    ok = query("SELECT 1 AS ok FROM inv.Evidence_Item WHERE item_id = ? AND investigation_id = ?",
+               (item_id, inv_id), one=True)
+    if not ok:
+        abort(404)
 
 
 def _load_case_header(inv_id):
@@ -146,8 +152,15 @@ def case_evidence(inv_id):
         sha_bytes = None
         rel_path = None
         if up and up.filename:
+            ext = os.path.splitext(up.filename)[1].lower()
+            if ext in (".exe", ".bat", ".cmd", ".ps1", ".sh", ".vbs", ".js", ".html", ".htm", ".svg"):
+                flash("Blocked unsafe file extension for evidence upload.", "danger")
+                return redirect(request.referrer or url_for("case_evidence", inv_id=inv_id))
+            data = up.read(20 * 1024 * 1024 + 1)
+            if len(data) > 20 * 1024 * 1024:
+                flash("Evidence file exceeds 20 MB limit.", "danger")
+                return redirect(request.referrer or url_for("case_evidence", inv_id=inv_id))
             os.makedirs(UPLOAD_DIR, exist_ok=True)
-            data = up.read()
             sha_bytes = hashlib.sha256(data).digest()
             fname = secure_filename(f"case{inv_id}_{up.filename}")
             abs_path = os.path.join(UPLOAD_DIR, fname)
@@ -262,7 +275,9 @@ def evidence_item_detail(inv_id, item_id):
 def evidence_transfer(inv_id, item_id):
     if session.get("role") not in EVIDENCE_EDIT_ROLES:
         abort(403)
+    _assert_item_in_case(inv_id, item_id)
     f = request.form
+    req_conf = 1 if f.get("require_confirmation") == "1" else 0
     c = conn()
     cur = c.cursor()
     try:
@@ -270,14 +285,19 @@ def evidence_transfer(inv_id, item_id):
             SET NOCOUNT ON;
             EXEC inv.sp_TransferCustody
                 @item_id=?, @to_org_id=?, @to_location=?, @purpose=?,
-                @seal_no=?, @handed_by=?, @received_by=?;
+                @seal_no=?, @handed_by=?, @received_by=?, @transferred_at=NULL,
+                @initiated_by_user_id=?, @require_confirmation=?;
         """, (
             item_id, int(f["to_org_id"]), (f.get("to_location") or "").strip(),
             f.get("purpose", "Storage"), (f.get("seal_no") or "").strip() or None,
             (f.get("handed_by") or "").strip(), (f.get("received_by") or "").strip(),
+            session.get("user_id"), req_conf,
         ))
         c.commit()
-        flash("Custody transfer recorded in append-only ledger.", "success")
+        if req_conf:
+            flash("Two-person custody transfer initiated (Pending receipt confirmation by a second user).", "info")
+        else:
+            flash("Custody transfer recorded in append-only ledger.", "success")
     except (ValueError, pyodbc.Error) as e:
         c.rollback()
         flash(f"Custody transfer rejected: {clean(e)}", "danger")
@@ -287,9 +307,37 @@ def evidence_transfer(inv_id, item_id):
     return redirect(url_for("evidence_item_detail", inv_id=inv_id, item_id=item_id))
 
 
+def evidence_confirm_receipt(inv_id, item_id, transfer_id):
+    if session.get("role") not in EVIDENCE_EDIT_ROLES:
+        abort(403)
+    _assert_item_in_case(inv_id, item_id)
+    tr_ok = query("SELECT 1 AS ok FROM inv.Custody_Transfer WHERE transfer_id = ? AND item_id = ?",
+                  (transfer_id, item_id), one=True)
+    if not tr_ok:
+        abort(404)
+    seal_ok = 0 if request.form.get("seal_verified") == "0" else 1
+    c = conn()
+    cur = c.cursor()
+    try:
+        cur.execute(
+            "SET NOCOUNT ON; EXEC inv.sp_ConfirmCustodyReceipt @transfer_id=?, @receiver_user_id=?, @seal_verified=?;",
+            (transfer_id, session.get("user_id"), seal_ok),
+        )
+        c.commit()
+        flash("Two-person custody receipt confirmed and current holder updated.", "success")
+    except pyodbc.Error as e:
+        c.rollback()
+        flash(f"Confirmation rejected: {clean(e)}", "danger")
+    finally:
+        cur.close()
+        c.close()
+    return redirect(url_for("evidence_item_detail", inv_id=inv_id, item_id=item_id))
+
+
 def evidence_readout(inv_id, item_id):
     if session.get("role") not in EVIDENCE_EDIT_ROLES:
         abort(403)
+    _assert_item_in_case(inv_id, item_id)
     f = request.form
     c = conn()
     cur = c.cursor()
@@ -360,10 +408,12 @@ def register(app, perms):
     perms["case_evidence"] = EVIDENCE_VIEW_ROLES
     perms["evidence_item_detail"] = EVIDENCE_VIEW_ROLES
     perms["evidence_transfer"] = EVIDENCE_EDIT_ROLES
+    perms["evidence_confirm_receipt"] = EVIDENCE_EDIT_ROLES
     perms["evidence_readout"] = EVIDENCE_EDIT_ROLES
     perms["case_findings"] = EVIDENCE_VIEW_ROLES
     app.add_url_rule("/case/<int:inv_id>/evidence", "case_evidence", case_evidence, methods=["GET", "POST"])
     app.add_url_rule("/case/<int:inv_id>/evidence/<int:item_id>", "evidence_item_detail", evidence_item_detail)
     app.add_url_rule("/case/<int:inv_id>/evidence/<int:item_id>/transfer", "evidence_transfer", evidence_transfer, methods=["POST"])
+    app.add_url_rule("/case/<int:inv_id>/evidence/<int:item_id>/confirm/<int:transfer_id>", "evidence_confirm_receipt", evidence_confirm_receipt, methods=["POST"])
     app.add_url_rule("/case/<int:inv_id>/evidence/<int:item_id>/readout", "evidence_readout", evidence_readout, methods=["POST"])
     app.add_url_rule("/case/<int:inv_id>/findings", "case_findings", case_findings, methods=["GET", "POST"])
