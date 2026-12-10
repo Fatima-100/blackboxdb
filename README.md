@@ -5,14 +5,15 @@
 ---
 
 ## Key Features
-- **31-table 3NF Schema:** Airlines, Aircraft Types/Categories, Airports (`DECIMAL(9,6)`), Flights, Maintenance Logs, Incidents, Weather (1:1), Causes & Crew (M:N), Investigators (self-referencing hierarchy), Investigations (1:1 + `PERSISTED` duration), Investigation Teams (M:N), Evidence Metadata, Safety Recommendations + History, Users, Notifications, Incident Chat (`Conversation`/`Message`), CSV Import Staging, and standalone `Audit_Log` / `Login_Attempt` / `DDL_Log`.
+- **52-Table Multi-Schema 3NF Architecture (`dbo`, `ref`, `occ`, `inv`, `pub`):** 31 core Phase 1 `dbo` tables plus **21 Phase 2 ICAO Annex 13 tables** across reference/state-machine (`ref`), raw intake (`occ`), investigation lifecycle/evidence/reports/ICAO (`inv`), and read-only public portal views (`pub`).
+- **Annex 13 Occurrence Intake & Case Lifecycle (`/intake`, `/cases`, `/case/<id>`, `/public`):** Separate unverified raw notifications (`occ.Occurrence_Notification` locked after triage), automated State notification routing (`inv.v_who_must_be_notified`), 11-stage data-driven state machine (`ref.Case_Stage` / `ref.Stage_Transition`), chain-of-custody evidence ledger (`inv.Custody_Transfer`), consultation comment window (`inv.Report_Comment`), ICAO ADREP JSON generator (`FOR JSON PATH`), and logged-out public portal (`/public`).
 - **5-Step Incident Report Wizard (`/incident/new/1`):** Session-backed multi-step form calling only `sp_AddIncident` with Table-Valued Parameters (`CauseList`, `CrewList`).
 - **Interactive Analytics Dashboard (`/`):** 5 cross-filtered Chart.js charts (backed by `sp_YearlyStats`, `v_incident_phase_stats WITH (NOEXPAND)`, and `sp_SearchIncidents`), year-range slider, filter chips, and PNG export.
 - **Clustered Incident Map (`/map`):** Leaflet map powered by `sp_GetMapPoints` (`STRING_SPLIT`), colour-coded severity markers, MarkerCluster, Heat-map toggle, and offline local world outline fallback (`static/world_outline.geojson`).
 - **Advanced Search (`/search`), Risk Dashboard (`/risk`), Similar Incident Finder & Incident Timeline (`/incident/<id>/timeline`):** Shareable GET URLs, word highlighting, 4-part risk breakdown, `fn_SimilarIncidents`, and role-filtered vertical timeline (`sp_GetIncidentTimeline`).
-- **Query Library (`/queries`) & SQL Clause Coverage (`/coverage`):** All **45** fixed queries (`Q1–Q45`) + live **41/41** clause coverage checklist + `sql_lab.sql`.
+- **Query Library (`/queries`) & SQL Clause Coverage (`/coverage`):** All **55** fixed queries (`Q1–Q55`) + live **42/42** clause coverage checklist + `sql_lab.sql`.
 - **Incident Chat (`/chat` & `/incident/<id>#chat`):** Plain-text searchable threads, reply-to threading (recursive CTE), 3-second polling, unread top-bar badge, and closed-chat trigger (`50122`).
-- **Security & Alerts:** Salted password hashing, account lockout (5 failures → 15 min), CSRF protection, TOTP 2FA, idle timeout, in-app notification bell, and role-specific home dashboards.
+- **Security & Alerts:** Salted password hashing, account lockout (5 failures → 15 min), CSRF protection, TOTP 2FA, idle timeout, in-app notification bell, multi-schema `GRANT`/`DENY`, and SQL Server Row-Level Security (`rls.pol_recommendation_airline` & `rls.pol_p2_case_isolation`).
 
 ---
 
@@ -43,24 +44,56 @@
 5. **Create SQL objects in SSMS** (`blackboxdb` selected, press **`F5`** on each):
    - `objects_a.sql`, `objects_a_A4.sql`, `views_a_A5.sql`, `objects_a_A6.sql`, `objects_a_A7.sql`, `objects_a_A7_view.sql`, `objects_a_A8_indexes.sql`, `objects_a_A12.sql`, `objects_a_A13.sql`, `objects_a_A15_chat.sql`
    - `objects_b.sql`, `objects_b_B13_timeline.sql`
-6. **Verify setup & start the app:**
+6. **Install Phase 2 (ICAO Annex 13 Upgrade) SQL scripts in exact order** (`blackboxdb` selected):
+   1. `schema_p2_ref.sql` *(schemas `ref`, `occ`, `inv`, `pub`, 44 States, 37 orgs, 21 CICTT categories, `Rule_Setting`)*
+   2. `alter_p2_a.sql` *(upgrades `Aircraft_Type`, `Airline`, `Incident`; `fn_FlightScope`, `fn_FlightScopeAll`)*
+   3. `schema_p2_case.sql` *(`Case_Stage`, `Stage_Transition`, `SEQUENCE inv.seq_case_no`, case/report/response tables)*
+   4. `alter_p2_b.sql` *(upgrades `Investigation` + case number backfill, `Safety_Recommendation`, `Users`)*
+   5. `schema_p2_occ_evidence.sql` *(`occ.Occurrence_Notification`, evidence, custody, readout, access log, findings, ICAO tables)*
+   6. `objects_p2_b.sql` *(state machine, `sp_OpenCase`, reports/comments, recommendation responses, deadlines, `fn_UserCanSeeCase`, closed-case locks)*
+   7. `objects_p2_a.sql` *(triage procs, custody triggers/views, findings, ICAO JSON export, `pub` views, evidence closed-case locks)*
+   8. `objects_b_B13_timeline.sql` *(refresh `sp_GetIncidentTimeline` with Phase 2 events)*
+   9. `security_p2.sql` *(Phase 2 DB roles, schema `GRANT`/`DENY`, `rls.pol_p2_case_isolation` & `rls.fn_rec_access_p2`)*
+7. **Seed Phase 2 demo cases (PK8303 teaching reconstruction, Intl, Bird strike, Live demo):**
+   ```powershell
+   python seed_p2.py
+   ```
+8. **Verify setup & start the app:**
    ```powershell
    python check_setup.py
    pytest -q
    python app.py
    ```
-   *(Or double-click **`run.bat`**.)* Open **http://127.0.0.1:5000**.
+   *(Or double-click **`run.bat`**.)* Open **http://127.0.0.1:5000** (or logged-out **http://127.0.0.1:5000/public**).
 
 ---
 
-## Demo Login Accounts (Created by `seed.py`)
+## Demo Login Accounts (Created by `seed.py` & `seed_p2.py`)
 
 | Role | Username | Password | Scope |
 |---|---|---|---|
-| **Admin** | `admin` | `Admin123!` | Full access, Admin panel, Demo Mode reset |
-| **Investigator** | `investigator1` | `Invest123!` | Incidents, Wizard, Investigations, Reports, Queries |
-| **Safety Officer** | `officer1` | `Officer123!` | Officer KPIs, CSV Import, Recommendations, Queries |
+| **Admin** | `admin` | `Admin123!` | Full access, Admin panel, Case Open/Close, ICAO Sent, Demo Mode reset |
+| **Investigator (IIC)** | `investigator1` / `iic1` | `Invest123!` / `User123!` | Incidents, Wizard, Case Workspace, Evidence/CVR (team only), Reports, Queries |
+| **Safety Officer** | `officer1` | `Officer123!` | Intake Queue & Triage, Officer KPIs, CSV Import, Recommendations, Queries |
+| **Foreign Accredited Rep** | `bea_rep` *(France)*, `ntsb_rep` *(USA)* | `User123!` | Own participating cases (`/cases`, `/home`), shareable evidence (`is_protected = 0`), Draft Final consultation comments |
+| **Regulator (CAA)** | `pcaa_reg` *(PCAA Pakistan)* | `User123!` | Recommendations addressed to PCAA (`/home`, `/rec/<id>/response`), related cases |
 | **Airline** | `skyline_air` *(also `meridian_airways`, `nordic_wings`)* | `Airline123!` | Own airline's incidents, map, chat, timeline & recommendations only |
+| **Public** | *(no login required)* | — | Logged-out `/public` portal (`pub.v_published_reports` & `pub.v_public_statistics` only) |
+
+---
+
+## Phase 2 Viva Demo Scenarios (Plan §10)
+
+1. **Crash intake & triage (`/intake`):** Submit raw call with typo registration + fatalities > 0 → triage compares raw vs matched aircraft, enforces Rule R1/R2, creates `dbo.Incident`, and locks raw notification (`50304`).
+2. **Chain of custody ("Who has the black box now?"):** View FDR/CVR on `/case/<id>?tab=evidence` → 4-step handover Crash site → BASI → BEA lab → BASI + lab readout metadata.
+3. **Foreign rep CVR protection (`bea_rep`):** Sign in as `bea_rep` → sees participating cases and shareable FDR, protected CVR (`is_protected=1`) is hidden and direct access is denied (`50308`) and logged in `inv.Access_Log`.
+4. **12-month Interim Statement (`inv.v_case_deadlines`):** Cases past 365 days without a Final Report trigger an Interim Statement obligation (`Rule R12`) and deadline alerts.
+5. **Domestic vs international flight (`fn_FlightScope`):** PK8303 (`Lahore -> Karachi`) is `Domestic`, yet still notifies foreign State of Design/Manufacture (`inv.v_who_must_be_notified`).
+6. **Append-only evidence history (`50306`):** `UPDATE`/`DELETE` on `inv.Custody_Transfer` is blocked by `trg_custody_append_only`.
+7. **Late consultation comment blocked (`50358`):** Commenting past `consult_deadline` is blocked by `inv.trg_comment_window` (**Rule R7**).
+8. **Publish Final Report gates & `/public` (`50359–50361`, `R8`/`R9`):** Cannot publish Final without Preliminary, Cause finding, and resolved comments; once published, appears immediately on `/public`.
+9. **Overdue 90-day recommendation reply (`inv.v_rec_reply_overdue`):** Unanswered PCAA recommendation past `REC_REPLY_DAYS` raises overdue alert (**Rule R11**).
+10. **Send ADREP JSON to ICAO (`/case/<id>/icao`):** Builds `FOR JSON PATH` payload + SHA-256 integrity hash (`BINARY(32)`) and records dispatch timestamp.
 
 ---
 
@@ -78,14 +111,15 @@
 
 ## Database Objects Summary (Run `docs/db_summary.sql` for Live Counts)
 
-| Object Kind | Highlights |
-|---|---|
-| **Tables (31)** | 17 incident-side + 11 people-side + 3 chat tables (incl. 4 M:N junctions & 3 standalone logs) |
-| **Views (14+)** | `v_incident_full`, `v_fatal_incidents` (`WITH CHECK OPTION`), `v_incident_phase_stats` (Indexed), `v_airline_public` (`SESSION_CONTEXT`), `v_aircraft_risk`, `v_unread_counts`, `v_conversation_latest`, `v_demo_encrypted` |
-| **Stored Procedures (20+)** | `sp_AddIncident`, `sp_UpdateIncident`, `sp_SearchIncidents`, `sp_YearlyStats`, `sp_ArchiveOldIncidents`, `sp_GetMapPoints`, `sp_SendMessage`/`sp_GetThread`, `sp_GetIncidentTimeline`, `sp_EscalateOverdue` (cursor), `sp_MaintainIndexes` |
-| **Functions (6)** | `fn_AircraftRiskScore`, `fn_AircraftRiskBreakdown`, `fn_IncidentsByAirline`, `fn_SimilarIncidents`, `fn_DaysOverdue`, `fn_SupervisorChain` |
-| **Triggers (16+)** | Soft-delete, full column audit, aircraft grounding, fatal crew check, view multi-row insert, last-admin guard, closed-chat block, notifications, and database-level `trg_ddl_protect` |
-| **Indexes (15+)** | Covering (`INCLUDE`), composite, filtered unique/nonclustered, nonclustered columnstore (`ncci_incident`), and clustered time index `cx_audit_changed` on `Audit_Log` |
+| Object Kind | Phase 1 + Phase 2 Live Count | Highlights |
+|---|---|---|
+| **Tables** | **52** (`31 dbo + 6 ref + 1 occ + 14 inv`) | Core aviation ops + reference/state machine (`ref`), raw intake (`occ`), case/custody/reports/ICAO (`inv`) |
+| **Views** | **27** (`17 dbo + 1 occ + 7 inv + 2 pub`) | `pub.v_published_reports`, `pub.v_public_statistics`, `occ.v_triage_queue`, `inv.v_case_board`, `inv.v_case_deadlines`, `inv.v_rec_reply_overdue`, `inv.v_evidence_chain` |
+| **Stored Procedures** | **61** (`38 dbo + 2 occ + 21 inv`) | `occ.sp_ReceiveNotification`/`sp_TriageNotification`, `inv.sp_OpenCase`, `sp_AdvanceStage`, `sp_RegisterEvidence`/`sp_TransferCustody`, `sp_IssueReport`/`sp_PublishFinalReport`, `sp_BuildICAOReport`, `sp_CloseCase` |
+| **Functions** | **19** (`10 dbo + 5 inv + 4 rls`) | `fn_FlightScope`/`fn_FlightScopeAll`, `fn_UserCanSeeCase`, `inv.fn_ICAOReportRequired`, `inv.fn_CaseIsClosed`, `inv.fn_IsTeamMember`, RLS predicates |
+| **DML & DDL Triggers** | **30 DML + 1 DDL** | Rules R1–R10 locks (stage guard, notification lock, custody holder & append-only, comment window, closed-case archive) |
+| **Sequences & RLS** | **1 Sequence + 2 RLS Policies** | `inv.seq_case_no` (`BBX-YYYY-NNNN`), `pol_recommendation_airline`, `pol_p2_case_isolation` |
+| **Indexes** | **105** | Filtered unique indexes (`ux_one_current_iic`, `ux_one_final_published`, `ux_investigation_case_number`), covering, composite & columnstore |
 
 ---
 

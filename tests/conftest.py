@@ -28,6 +28,7 @@ requires_db = pytest.mark.skipif(not DB_UP, reason="SQL Server blackboxdb is not
 @pytest.fixture
 def app():
     flask_app.config["TESTING"] = True
+    flask_app.config["CSRF_IN_TESTS"] = False
     return flask_app
 
 

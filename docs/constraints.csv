@@ -1,82 +1,160 @@
-table_name,kind,constraint_name,columns_used,definition
-Aircraft,CHECK,ck_aircraft_status,status,([status]='Retired' OR [status]='Grounded' OR [status]='Active')
-Aircraft,CHECK,ck_aircraft_year,year_built,([year_built]>=(1930) AND [year_built]<=(2100))
-Aircraft,PRIMARY KEY,PK__Aircraft__040153997887ABAD,aircraft_id,
-Aircraft,UNIQUE,UQ__Aircraft__22A2336CEBCB4802,registration_no,
-Aircraft_Category,PRIMARY KEY,PK__Aircraft__D54EE9B48400A0B3,category_id,
-Aircraft_Category,UNIQUE,UQ__Aircraft__5189E255E73E2FCD,category_name,
-Aircraft_Type,PRIMARY KEY,PK__Aircraft__2C0005989833C20F,type_id,
-Aircraft_Type,UNIQUE,uq_type,"manufacturer, model",
-Airline,PRIMARY KEY,PK__Airline__A016BF8092E830D2,airline_id,
-Airline,UNIQUE,UQ__Airline__72E12F1B20F0C78E,name,
-Airline,UNIQUE FILTERED INDEX,ux_airline_iata,iata_code,([iata_code] IS NOT NULL)
-Airport,CHECK,ck_airport_lat,latitude,([latitude]>=(-90) AND [latitude]<=(90))
-Airport,CHECK,ck_airport_lon,longitude,([longitude]>=(-180) AND [longitude]<=(180))
-Airport,PRIMARY KEY,PK__Airport__C795D5161B75ACC2,airport_id,
-Airport,UNIQUE FILTERED INDEX,ux_airport_iata,iata_code,([iata_code] IS NOT NULL)
-Airport,UNIQUE FILTERED INDEX,ux_airport_icao,icao_code,([icao_code] IS NOT NULL)
-Audit_Log,CHECK,ck_audit_action,action_type,([action_type]='DELETE' OR [action_type]='UPDATE' OR [action_type]='INSERT')
-Audit_Log,PRIMARY KEY,PK__Audit_Lo__9E2397E1CF242DA9,log_id,
-Cause,PRIMARY KEY,PK__Cause__93825D1AE2EFD861,cause_id,
-Cause,UNIQUE,UQ__Cause__4C7E781B837D1340,cause_name,
-Cause_Category,PRIMARY KEY,PK__Cause_Ca__D54EE9B4494EB936,category_id,
-Cause_Category,UNIQUE,UQ__Cause_Ca__5189E255462A63C7,category_name,
-Crew_Member,CHECK,ck_crew_experience,experience_years,([experience_years]>=(0))
-Crew_Member,PRIMARY KEY,PK__Crew_Mem__4ED4A828D2840581,crew_id,
-Crew_Member,UNIQUE,UQ__Crew_Mem__BBBB6DA6B853B185,license_no,
-DDL_Log,PRIMARY KEY,PK__DDL_Log__9E2397E09075397F,log_id,
-Evidence_Document,CHECK,ck_doc_size,file_size_kb,([file_size_kb]>=(0))
-Evidence_Document,CHECK,ck_doc_type,doc_type,([doc_type]='Other' OR [doc_type]='Interview' OR [doc_type]='Black Box' OR [doc_type]='Photo' OR [doc_type]='Report')
-Evidence_Document,PRIMARY KEY,PK__Evidence__8AD02924E9A7A7E5,doc_id,
-Flight,CHECK,ck_flight_pax,passengers_on_board,([passengers_on_board]>=(0))
-Flight,CHECK,ck_flight_route,,([origin_airport_id]<>[dest_airport_id])
-Flight,PRIMARY KEY,PK__Flight__E37057653E85DC5A,flight_id,
-Import_Batch,CHECK,ck_batch_status,status,([status]='Failed' OR [status]='Imported' OR [status]='Validated' OR [status]='Uploaded')
-Import_Batch,PRIMARY KEY,PK__Import_B__DBFC043172386DAD,batch_id,
-Import_Staging,CHECK,ck_stage_status,row_status,([row_status]='Imported' OR [row_status]='Duplicate' OR [row_status]='Error' OR [row_status]='Warning' OR [row_status]='Valid' OR [row_status]='New')
-Import_Staging,PRIMARY KEY,PK__Import_S__CFC78760E8F5F284,stage_id,
-Incident,CHECK,ck_incident_fat,fatalities,([fatalities]>=(0))
-Incident,CHECK,ck_incident_inj,injuries,([injuries]>=(0))
-Incident,CHECK,ck_incident_pax,passengers_on_board,([passengers_on_board] IS NULL OR [passengers_on_board]>=(0))
-Incident,CHECK,ck_incident_phase,phase_of_flight,([phase_of_flight]='Landing' OR [phase_of_flight]='Approach' OR [phase_of_flight]='Descent' OR [phase_of_flight]='Cruise' OR [phase_of_flight]='Climb' OR [phase_of_flight]='Takeoff' OR [phase_of_flight]='Taxi')
-Incident,CHECK,ck_incident_sev,severity,([severity]='Fatal' OR [severity]='Major' OR [severity]='Serious' OR [severity]='Minor')
-Incident,CHECK,ck_incident_stat,status,([status]='Closed' OR [status]='Under Investigation' OR [status]='Open')
-Incident,PRIMARY KEY,PK__Incident__E6C40DA35A0C9286,incident_id,
-Incident,UNIQUE,uq_incident_event,"aircraft_id, incident_date, phase_of_flight",
-Incident_Cause,PRIMARY KEY,PK__Incident__5FFC2872CD8EFA1B,"incident_id, cause_id",
-Incident_Cause,UNIQUE FILTERED INDEX,uq_one_primary_cause,incident_id,([is_primary]=(1))
-Incident_Crew,CHECK,ck_crew_injury,injury_status,([injury_status]='Fatal' OR [injury_status]='Serious' OR [injury_status]='Minor' OR [injury_status]='None')
-Incident_Crew,PRIMARY KEY,PK__Incident__72294721325AA5F6,"incident_id, crew_id",
-Incident_Summary,CHECK,ck_summary_approved,,([status]<>'Approved' OR [approved_by] IS NOT NULL AND [approved_at] IS NOT NULL)
-Incident_Summary,CHECK,ck_summary_source,source,([source]='Manual' OR [source]='Template' OR [source]='AI')
-Incident_Summary,CHECK,ck_summary_status,status,([status]='Rejected' OR [status]='Approved' OR [status]='Draft')
-Incident_Summary,PRIMARY KEY,PK__Incident__85F93E836209D86D,summary_id,
-Incident_Summary,UNIQUE FILTERED INDEX,ux_one_approved_summary,incident_id,([status]='Approved')
-Investigation,CHECK,ck_investigation_dates,,([end_date] IS NULL OR [end_date]>=[start_date])
-Investigation,PRIMARY KEY,PK__Investig__856B22A11B86843F,investigation_id,
-Investigation,UNIQUE,uq_investigation_incident,incident_id,
-Investigation_Team,CHECK,ck_team_role,role,([role]='Observer' OR [role]='Specialist' OR [role]='Member' OR [role]='Lead')
-Investigation_Team,PRIMARY KEY,PK__Investig__0208EE60E7EC21A3,"investigation_id, investigator_id",
-Investigation_Team,UNIQUE FILTERED INDEX,ux_one_lead_per_investigation,investigation_id,([role]='Lead')
-Investigator,CHECK,ck_investigator_not_own_boss,,([supervisor_id]<>[investigator_id])
-Investigator,PRIMARY KEY,PK__Investig__763CCC19012B1181,investigator_id,
-Investigator,UNIQUE FILTERED INDEX,ux_investigator_email,email,([email] IS NOT NULL)
-Login_Attempt,PRIMARY KEY,PK__Login_At__5621F9491573E1BC,attempt_id,
-Maintenance_Record,CHECK,ck_maint_due,,([next_due_date] IS NULL OR [next_due_date]>=[maint_date])
-Maintenance_Record,CHECK,ck_maint_type,maint_type,([maint_type]='Heavy' OR [maint_type]='Repair' OR [maint_type]='Inspection' OR [maint_type]='Routine')
-Maintenance_Record,PRIMARY KEY,PK__Maintena__56128A7057C7A89F,maint_id,
-Notification,CHECK,ck_notification_type,type,([type]='System' OR [type]='Message' OR [type]='InvestClosed' OR [type]='NewInvest' OR [type]='NewIncident' OR [type]='OverdueRec')
-Notification,PRIMARY KEY,PK__Notifica__E059842FA526ED1A,notification_id,
-Recommendation_History,PRIMARY KEY,PK__Recommen__096AA2E94AF65CB4,history_id,
-Safety_Recommendation,CHECK,ck_rec_dates,,([due_date]>=[issued_date])
-Safety_Recommendation,CHECK,ck_rec_priority,priority,([priority]='High' OR [priority]='Medium' OR [priority]='Low')
-Safety_Recommendation,CHECK,ck_rec_status,status,([status]='Closed' OR [status]='Open')
-Safety_Recommendation,PRIMARY KEY,PK__Safety_R__97D3CABD802E2A08,rec_id,
-Users,CHECK,ck_users_airline,,([role]='Airline' AND [airline_id] IS NOT NULL OR [role]<>'Airline' AND [airline_id] IS NULL)
-Users,CHECK,ck_users_investigator,,([investigator_id] IS NULL OR [role]='Investigator')
-Users,CHECK,ck_users_role,role,([role]='Airline' OR [role]='Officer' OR [role]='Investigator' OR [role]='Admin')
-Users,PRIMARY KEY,PK__Users__B9BE370F5542F6A8,user_id,
-Users,UNIQUE,UQ__Users__F3DBC5729155E41F,username,
-Users,UNIQUE FILTERED INDEX,ux_users_investigator,investigator_id,([investigator_id] IS NOT NULL)
-Weather_Condition,PRIMARY KEY,PK__Weather___4CDA21013852D52A,weather_id,
-Weather_Condition,UNIQUE,UQ__Weather___E6C40DA2EB469A21,incident_id,
+schema_name,table_name,kind,constraint_name,columns_used,definition
+dbo,Aircraft,CHECK,ck_aircraft_status,status,([status]='Retired' OR [status]='Grounded' OR [status]='Active')
+dbo,Aircraft,CHECK,ck_aircraft_year,year_built,([year_built]>=(1930) AND [year_built]<=(2100))
+dbo,Aircraft,PRIMARY KEY,PK__Aircraft__040153997887ABAD,aircraft_id,
+dbo,Aircraft,UNIQUE,UQ__Aircraft__22A2336CEBCB4802,registration_no,
+dbo,Aircraft_Category,PRIMARY KEY,PK__Aircraft__D54EE9B48400A0B3,category_id,
+dbo,Aircraft_Category,UNIQUE,UQ__Aircraft__5189E255E73E2FCD,category_name,
+dbo,Aircraft_Type,CHECK,ck_actype_mtow_pos,mtow_kg,([mtow_kg] IS NULL OR [mtow_kg]>(0))
+dbo,Aircraft_Type,PRIMARY KEY,PK__Aircraft__2C0005989833C20F,type_id,
+dbo,Aircraft_Type,UNIQUE,uq_type,"manufacturer, model",
+dbo,Airline,PRIMARY KEY,PK__Airline__A016BF8092E830D2,airline_id,
+dbo,Airline,UNIQUE,UQ__Airline__72E12F1B20F0C78E,name,
+dbo,Airline,UNIQUE FILTERED INDEX,ux_airline_iata,iata_code,([iata_code] IS NOT NULL)
+dbo,Airport,CHECK,ck_airport_lat,latitude,([latitude]>=(-90) AND [latitude]<=(90))
+dbo,Airport,CHECK,ck_airport_lon,longitude,([longitude]>=(-180) AND [longitude]<=(180))
+dbo,Airport,PRIMARY KEY,PK__Airport__C795D5161B75ACC2,airport_id,
+dbo,Airport,UNIQUE FILTERED INDEX,ux_airport_iata,iata_code,([iata_code] IS NOT NULL)
+dbo,Airport,UNIQUE FILTERED INDEX,ux_airport_icao,icao_code,([icao_code] IS NOT NULL)
+dbo,Audit_Log,CHECK,ck_audit_action,action_type,([action_type]='DELETE' OR [action_type]='UPDATE' OR [action_type]='INSERT')
+dbo,Audit_Log,PRIMARY KEY,PK__Audit_Lo__9E2397E1CF242DA9,log_id,
+dbo,Cause,PRIMARY KEY,PK__Cause__93825D1AE2EFD861,cause_id,
+dbo,Cause,UNIQUE,UQ__Cause__4C7E781B837D1340,cause_name,
+dbo,Cause_Category,PRIMARY KEY,PK__Cause_Ca__D54EE9B4494EB936,category_id,
+dbo,Cause_Category,UNIQUE,UQ__Cause_Ca__5189E255462A63C7,category_name,
+dbo,Conversation,PRIMARY KEY,PK__Conversa__311E7E9ABD563D98,conversation_id,
+dbo,Conversation_Member,PRIMARY KEY,PK__Conversa__DA859DEA24DAB2EB,"conversation_id, user_id",
+dbo,Crew_Member,CHECK,ck_crew_experience,experience_years,([experience_years]>=(0))
+dbo,Crew_Member,PRIMARY KEY,PK__Crew_Mem__4ED4A828D2840581,crew_id,
+dbo,Crew_Member,UNIQUE,UQ__Crew_Mem__BBBB6DA6B853B185,license_no,
+dbo,DDL_Log,PRIMARY KEY,PK__DDL_Log__9E2397E09075397F,log_id,
+dbo,Evidence_Document,CHECK,ck_doc_size,file_size_kb,([file_size_kb]>=(0))
+dbo,Evidence_Document,CHECK,ck_doc_type,doc_type,([doc_type]='Other' OR [doc_type]='Interview' OR [doc_type]='Black Box' OR [doc_type]='Photo' OR [doc_type]='Report')
+dbo,Evidence_Document,PRIMARY KEY,PK__Evidence__8AD02924E9A7A7E5,doc_id,
+dbo,Flight,CHECK,ck_flight_pax,passengers_on_board,([passengers_on_board]>=(0))
+dbo,Flight,CHECK,ck_flight_route,,([origin_airport_id]<>[dest_airport_id])
+dbo,Flight,PRIMARY KEY,PK__Flight__E37057653E85DC5A,flight_id,
+dbo,Import_Batch,CHECK,ck_batch_status,status,([status]='Failed' OR [status]='Imported' OR [status]='Validated' OR [status]='Uploaded')
+dbo,Import_Batch,PRIMARY KEY,PK__Import_B__DBFC043172386DAD,batch_id,
+dbo,Import_Staging,CHECK,ck_stage_status,row_status,([row_status]='Imported' OR [row_status]='Duplicate' OR [row_status]='Error' OR [row_status]='Warning' OR [row_status]='Valid' OR [row_status]='New')
+dbo,Import_Staging,PRIMARY KEY,PK__Import_S__CFC78760E8F5F284,stage_id,
+dbo,Incident,CHECK,ck_incident_fat,fatalities,([fatalities]>=(0))
+dbo,Incident,CHECK,ck_incident_inj,injuries,([injuries]>=(0))
+dbo,Incident,CHECK,ck_incident_occ_class,occurrence_class,([occurrence_class]='Incident' OR [occurrence_class]='Serious Incident' OR [occurrence_class]='Accident')
+dbo,Incident,CHECK,ck_incident_pax,passengers_on_board,([passengers_on_board] IS NULL OR [passengers_on_board]>=(0))
+dbo,Incident,CHECK,ck_incident_phase,phase_of_flight,([phase_of_flight]='Landing' OR [phase_of_flight]='Approach' OR [phase_of_flight]='Descent' OR [phase_of_flight]='Cruise' OR [phase_of_flight]='Climb' OR [phase_of_flight]='Takeoff' OR [phase_of_flight]='Taxi')
+dbo,Incident,CHECK,ck_incident_sev,severity,([severity]='Fatal' OR [severity]='Major' OR [severity]='Serious' OR [severity]='Minor')
+dbo,Incident,CHECK,ck_incident_stat,status,([status]='Closed' OR [status]='Under Investigation' OR [status]='Open')
+dbo,Incident,CHECK,ck_incident_triage_dec,triage_decision,([triage_decision] IS NULL OR ([triage_decision]='Delegated' OR [triage_decision]='Not Investigated' OR [triage_decision]='Investigate'))
+dbo,Incident,PRIMARY KEY,PK__Incident__E6C40DA35A0C9286,incident_id,
+dbo,Incident,UNIQUE,uq_incident_event,"aircraft_id, incident_date, phase_of_flight",
+dbo,Incident_Cause,PRIMARY KEY,PK__Incident__5FFC2872CD8EFA1B,"incident_id, cause_id",
+dbo,Incident_Cause,UNIQUE FILTERED INDEX,uq_one_primary_cause,incident_id,([is_primary]=(1))
+dbo,Incident_Crew,CHECK,ck_crew_injury,injury_status,([injury_status]='Fatal' OR [injury_status]='Serious' OR [injury_status]='Minor' OR [injury_status]='None')
+dbo,Incident_Crew,PRIMARY KEY,PK__Incident__72294721325AA5F6,"incident_id, crew_id",
+dbo,Incident_Summary,CHECK,ck_summary_approved,,([status]<>'Approved' OR [approved_by] IS NOT NULL AND [approved_at] IS NOT NULL)
+dbo,Incident_Summary,CHECK,ck_summary_source,source,([source]='Manual' OR [source]='Template' OR [source]='AI')
+dbo,Incident_Summary,CHECK,ck_summary_status,status,([status]='Rejected' OR [status]='Approved' OR [status]='Draft')
+dbo,Incident_Summary,PRIMARY KEY,PK__Incident__85F93E836209D86D,summary_id,
+dbo,Incident_Summary,UNIQUE FILTERED INDEX,ux_one_approved_summary,incident_id,([status]='Approved')
+dbo,Investigation,CHECK,ck_investigation_case_number,case_number,([case_number] IS NULL OR [case_number] like 'BBX-[12][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]%')
+dbo,Investigation,CHECK,ck_investigation_dates,,([end_date] IS NULL OR [end_date]>=[start_date])
+dbo,Investigation,CHECK,ck_investigation_level,investigation_level,([investigation_level]='Limited' OR [investigation_level]='Full')
+dbo,Investigation,PRIMARY KEY,PK__Investig__856B22A11B86843F,investigation_id,
+dbo,Investigation,UNIQUE,uq_investigation_incident,incident_id,
+dbo,Investigation,UNIQUE FILTERED INDEX,ux_investigation_case_number,case_number,([case_number] IS NOT NULL)
+dbo,Investigation_Team,CHECK,ck_team_role,role,([role]='Observer' OR [role]='Specialist' OR [role]='Member' OR [role]='Lead')
+dbo,Investigation_Team,PRIMARY KEY,PK__Investig__0208EE60E7EC21A3,"investigation_id, investigator_id",
+dbo,Investigation_Team,UNIQUE FILTERED INDEX,ux_one_lead_per_investigation,investigation_id,([role]='Lead')
+dbo,Investigator,CHECK,ck_investigator_not_own_boss,,([supervisor_id]<>[investigator_id])
+dbo,Investigator,PRIMARY KEY,PK__Investig__763CCC19012B1181,investigator_id,
+dbo,Investigator,UNIQUE FILTERED INDEX,ux_investigator_email,email,([email] IS NOT NULL)
+dbo,Login_Attempt,PRIMARY KEY,PK__Login_At__5621F9491573E1BC,attempt_id,
+dbo,Maintenance_Record,CHECK,ck_maint_due,,([next_due_date] IS NULL OR [next_due_date]>=[maint_date])
+dbo,Maintenance_Record,CHECK,ck_maint_type,maint_type,([maint_type]='Heavy' OR [maint_type]='Repair' OR [maint_type]='Inspection' OR [maint_type]='Routine')
+dbo,Maintenance_Record,PRIMARY KEY,PK__Maintena__56128A7057C7A89F,maint_id,
+dbo,Message,PRIMARY KEY,PK__Message__0BBF6EE65760CE01,message_id,
+dbo,Notification,CHECK,ck_notification_type,type,([type]='NewNotification' OR [type]='RecReply' OR [type]='Consultation' OR [type]='Deadline' OR [type]='System' OR [type]='Message' OR [type]='InvestClosed' OR [type]='NewInvest' OR [type]='NewIncident' OR [type]='OverdueRec')
+dbo,Notification,PRIMARY KEY,PK__Notifica__E059842FA526ED1A,notification_id,
+dbo,Recommendation_History,PRIMARY KEY,PK__Recommen__096AA2E94AF65CB4,history_id,
+dbo,Safety_Recommendation,CHECK,ck_rec_addressee,,([airline_id] IS NOT NULL OR [addressee_org_id] IS NOT NULL)
+dbo,Safety_Recommendation,CHECK,ck_rec_dates,,([due_date]>=[issued_date])
+dbo,Safety_Recommendation,CHECK,ck_rec_priority,priority,([priority]='High' OR [priority]='Medium' OR [priority]='Low')
+dbo,Safety_Recommendation,CHECK,ck_rec_status,status,([status]='Closed' OR [status]='Open')
+dbo,Safety_Recommendation,PRIMARY KEY,PK__Safety_R__97D3CABD802E2A08,rec_id,
+dbo,Users,CHECK,ck_users_airline,,([role]='Airline' AND [airline_id] IS NOT NULL OR [role]<>'Airline' AND [airline_id] IS NULL)
+dbo,Users,CHECK,ck_users_investigator,,([investigator_id] IS NULL OR [role]='Investigator')
+dbo,Users,CHECK,ck_users_org,,(([role]='Regulator' OR [role]='ForeignRep') AND [org_id] IS NOT NULL OR NOT ([role]='Regulator' OR [role]='ForeignRep'))
+dbo,Users,CHECK,ck_users_role,role,([role]='Regulator' OR [role]='ForeignRep' OR [role]='Airline' OR [role]='Officer' OR [role]='Investigator' OR [role]='Admin')
+dbo,Users,PRIMARY KEY,PK__Users__B9BE370F5542F6A8,user_id,
+dbo,Users,UNIQUE,UQ__Users__F3DBC5729155E41F,username,
+dbo,Users,UNIQUE FILTERED INDEX,ux_users_investigator,investigator_id,([investigator_id] IS NOT NULL)
+dbo,Weather_Condition,PRIMARY KEY,PK__Weather___4CDA21013852D52A,weather_id,
+dbo,Weather_Condition,UNIQUE,UQ__Weather___E6C40DA2EB469A21,incident_id,
+inv,Access_Log,CHECK,ck_access_action,action,([action]='Export' OR [action]='Download' OR [action]='View')
+inv,Access_Log,PRIMARY KEY,PK__Access_L__10FA1E20517B9850,access_id,
+inv,Case_Participant,CHECK,ck_participant_not_own_parent,,([parent_participant_id] IS NULL OR [parent_participant_id]<>[participant_id])
+inv,Case_Participant,CHECK,ck_participant_role,role,([role]='Technical Party' OR [role]='Observer' OR [role]='Expert' OR [role]='Adviser' OR [role]='Accredited Representative')
+inv,Case_Participant,PRIMARY KEY,pk_case_participant,participant_id,
+inv,Case_Stage_History,CHECK,ck_stage_history_move,,([from_stage] IS NULL OR [from_stage]<>[to_stage])
+inv,Case_Stage_History,PRIMARY KEY,pk_case_stage_history,history_id,
+inv,Custody_Transfer,CHECK,ck_custody_purpose,purpose,([purpose]='Release' OR [purpose]='Return' OR [purpose]='Analysis' OR [purpose]='Readout' OR [purpose]='Storage')
+inv,Custody_Transfer,PRIMARY KEY,PK__Custody___78E6FD3330F0DF8C,transfer_id,
+inv,Evidence_Item,CHECK,ck_ev_type,item_type,([item_type]='Other' OR [item_type]='Document' OR [item_type]='Photo' OR [item_type]='Witness Statement' OR [item_type]='Maintenance Record' OR [item_type]='Radar Data' OR [item_type]='ATC Recording' OR [item_type]='Wreckage' OR [item_type]='CVR' OR [item_type]='FDR')
+inv,Evidence_Item,PRIMARY KEY,PK__Evidence__52020FDD91554494,item_id,
+inv,Evidence_Item,UNIQUE,uq_evidence_code,item_code,
+inv,Finding,CHECK,ck_finding_no_pos,finding_no,([finding_no]>(0))
+inv,Finding,CHECK,ck_finding_type,finding_type,([finding_type]='Other Safety Issue' OR [finding_type]='Contributing Factor' OR [finding_type]='Cause' OR [finding_type]='Finding')
+inv,Finding,PRIMARY KEY,PK__Finding__A7D52AA49A528FDA,finding_id,
+inv,Finding,UNIQUE,uq_finding_case_no,"investigation_id, finding_no",
+inv,Finding_Evidence,PRIMARY KEY,pk_finding_evidence,"finding_id, item_id",
+inv,ICAO_Submission,CHECK,ck_icao_kind,report_kind,([report_kind]='Final Report' OR [report_kind]='ADREP Data Report' OR [report_kind]='Preliminary' OR [report_kind]='Notification')
+inv,ICAO_Submission,CHECK,ck_icao_status,status,([status]='Acknowledged' OR [status]='Sent' OR [status]='Generated')
+inv,ICAO_Submission,PRIMARY KEY,PK__ICAO_Sub__9B5355950E8007F7,submission_id,
+inv,IIC_History,CHECK,ck_iic_history_dates,,([to_date] IS NULL OR [to_date]>=[from_date])
+inv,IIC_History,PRIMARY KEY,pk_iic_history,iic_history_id,
+inv,IIC_History,UNIQUE FILTERED INDEX,ux_one_current_iic,investigation_id,([to_date] IS NULL)
+inv,Recommendation_Response,CHECK,ck_rec_response_assessment,assessment,([assessment]='Awaiting Info' OR [assessment]='Inadequate' OR [assessment]='Partly Adequate' OR [assessment]='Adequate')
+inv,Recommendation_Response,PRIMARY KEY,pk_rec_response,response_id,
+inv,Recorder_Readout,CHECK,ck_readout_dur,duration_minutes,([duration_minutes] IS NULL OR [duration_minutes]>=(0))
+inv,Recorder_Readout,CHECK,ck_readout_params,parameters_recovered,([parameters_recovered] IS NULL OR [parameters_recovered]>=(0))
+inv,Recorder_Readout,CHECK,ck_readout_result,result,([result]='Failed' OR [result]='Partial' OR [result]='Successful')
+inv,Recorder_Readout,PRIMARY KEY,PK__Recorder__41283FA3A730EA4A,readout_id,
+inv,Report,CHECK,ck_report_published_at,,([status]<>'Published' OR [published_at] IS NOT NULL)
+inv,Report,CHECK,ck_report_status,status,([status]='Withdrawn' OR [status]='Published' OR [status]='In Consultation' OR [status]='Draft')
+inv,Report,CHECK,ck_report_type,report_type,([report_type]='Final' OR [report_type]='Draft Final' OR [report_type]='Interim Statement' OR [report_type]='Preliminary')
+inv,Report,CHECK,ck_report_ver_pos,version_no,([version_no]>(0))
+inv,Report,PRIMARY KEY,pk_report,report_id,
+inv,Report,UNIQUE,uq_report_case_type_ver,"investigation_id, report_type, version_no",
+inv,Report,UNIQUE FILTERED INDEX,ux_one_final_published,investigation_id,([report_type]='Final' AND [status]='Published')
+inv,Report_Comment,CHECK,ck_comment_decision,decision,([decision]='Not Accepted - Appended' OR [decision]='Partly Accepted' OR [decision]='Accepted' OR [decision]='Pending')
+inv,Report_Comment,PRIMARY KEY,pk_report_comment,comment_id,
+inv,State_Notification,CHECK,ck_state_notif_ack,,([acknowledged_at_utc] IS NULL OR [sent_at_utc] IS NOT NULL AND [acknowledged_at_utc]>=[sent_at_utc])
+inv,State_Notification,CHECK,ck_state_notif_as,notified_as,([notified_as]='State of Citizens' OR [notified_as]='ICAO' OR [notified_as]='State of Manufacture' OR [notified_as]='State of Design' OR [notified_as]='State of Operator' OR [notified_as]='State of Registry')
+inv,State_Notification,CHECK,ck_state_notif_method,method,([method] IS NULL OR ([method]='Letter' OR [method]='Phone' OR [method]='Portal' OR [method]='Diplomatic' OR [method]='Email' OR [method]='AFTN'))
+inv,State_Notification,PRIMARY KEY,pk_state_notification,notice_id,
+inv,State_Notification,UNIQUE,uq_state_notification,"investigation_id, org_id, notified_as",
+occ,Occurrence_Notification,CHECK,ck_notif_channel,channel,([channel]='Media' OR [channel]='ATC' OR [channel]='Portal' OR [channel]='Email' OR [channel]='Phone')
+occ,Occurrence_Notification,CHECK,ck_notif_fat,fatalities_reported,([fatalities_reported]>=(0))
+occ,Occurrence_Notification,CHECK,ck_notif_lat,latitude,([latitude] IS NULL OR [latitude]>=(-90) AND [latitude]<=(90))
+occ,Occurrence_Notification,CHECK,ck_notif_lon,longitude,([longitude] IS NULL OR [longitude]>=(-180) AND [longitude]<=(180))
+occ,Occurrence_Notification,CHECK,ck_notif_pax,persons_on_board,([persons_on_board] IS NULL OR [persons_on_board]>=(0))
+occ,Occurrence_Notification,CHECK,ck_notif_status,triage_status,([triage_status]='Rejected' OR [triage_status]='Duplicate' OR [triage_status]='Triaged' OR [triage_status]='Received')
+occ,Occurrence_Notification,PRIMARY KEY,PK__Occurren__CDF18E6CBB113061,notif_id,
+ref,Case_Stage,CHECK,ck_case_stage_sla,sla_days,([sla_days] IS NULL OR [sla_days]>(0))
+ref,Case_Stage,PRIMARY KEY,pk_case_stage,stage_code,
+ref,Case_Stage,UNIQUE FILTERED INDEX,ux_case_stage_order,stage_order,([stage_order] IS NOT NULL)
+ref,Occurrence_Category,PRIMARY KEY,PK__Occurren__BC9D1E7D0FB34CDB,category_code,
+ref,Organization,CHECK,ck_org_type,org_type,([org_type]='Other' OR [org_type]='Court' OR [org_type]='Airport' OR [org_type]='ANSP' OR [org_type]='Manufacturer' OR [org_type]='Operator' OR [org_type]='Regulator' OR [org_type]='InvestigationBody' OR [org_type]='ICAO')
+ref,Organization,PRIMARY KEY,PK__Organiza__F6AD8012628D9AB7,org_id,
+ref,Organization,UNIQUE,uq_org_short_name,short_name,
+ref,Organization,UNIQUE FILTERED INDEX,ux_org_airline,airline_id,([airline_id] IS NOT NULL)
+ref,Rule_Setting,CHECK,ck_rule_value_pos,value_int,([value_int]>(0))
+ref,Rule_Setting,PRIMARY KEY,PK__Rule_Set__5DA4F7EE1684A9F4,rule_code,
+ref,Stage_Transition,CHECK,ck_transition_not_same,,([from_stage]<>[to_stage])
+ref,Stage_Transition,CHECK,ck_transition_role,allowed_role,([allowed_role]='Officer' OR [allowed_role]='Investigator' OR [allowed_role]='Admin')
+ref,Stage_Transition,PRIMARY KEY,pk_stage_transition,"from_stage, to_stage",
+ref,State,CHECK,ck_state_iso2,iso2,([iso2] like '[A-Z][A-Z]')
+ref,State,PRIMARY KEY,PK__State__81A474171C09DD44,state_id,
+ref,State,UNIQUE,uq_state_iso2,iso2,
+ref,State,UNIQUE,uq_state_name,name,

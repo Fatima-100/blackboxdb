@@ -375,3 +375,71 @@
 | — | `login_name` | `VARCHAR(128)` | `NULL` |
 | — | `command_text` | `NVARCHAR(MAX)` | `NULL` |
 | — | `event_time` | `DATETIME2` | `NOT NULL DEFAULT SYSDATETIME()` |
+
+---
+
+## 3. Phase 2 Upgrade — Multi-Schema ERD v2 & Data Dictionary (52 Tables Across `dbo`, `ref`, `occ`, `inv` + `pub` Views)
+
+Phase 2 models a full **ICAO Annex 13 National Investigation Authority** (such as AAIB/BASI Pakistan, NTSB, or BEA) without breaking any Phase 1 object or query. It adds **21 new tables** across 3 operational schemas (`ref`, `occ`, `inv`), upgrades **6 core `dbo` tables**, introduces **`SEQUENCE inv.seq_case_no`**, and exposes **2 read-only views** in schema `pub`.
+
+![BlackBoxDB Phase 2 Multi-Schema ERD v2](BlackBoxDB_ERD_v2.png)
+
+> Live machine-generated data dictionary files (`docs/columns.csv` — 397 columns across 52 tables, `docs/relationships.csv` — 85 foreign keys, `docs/constraints.csv` — 159 constraints) can be regenerated any time via `python tools/export_facts_b2.py`.
+
+---
+
+### 3.1 Altered Phase 1 Tables in Schema `dbo` (6 Tables Upgraded)
+
+| Table | Added Columns | Key Constraints & References | Why These Datatypes |
+|---|---|---|---|
+| `dbo.Aircraft_Type` | `mtow_kg`, `design_org_id`, `manufacture_org_id` | `mtow_kg INT CHECK (>0)`; `FK -> ref.Organization(org_id)` | `INT` covers light trainers (<1,000 kg) through Airbus A380 (~575,000 kg) and feeds Annex 13 MTOW thresholds. |
+| `dbo.Airline` | `org_id`, `state_id` | `FK -> ref.Organization`, `FK -> ref.State` | Links Phase 1 carriers to international State & addressee identity in `ref`. |
+| `dbo.Incident` | `occurrence_class`, `category_code`, `state_of_occurrence_id`, `notif_id`, `triage_decision`, `triage_reason` | `occurrence_class IN ('Accident','Serious Incident','Incident')`; `FK -> ref.Occurrence_Category`, `ref.State`, `occ.Occurrence_Notification` | `VARCHAR(16)` fits ICAO class labels; `VARCHAR(8)` FK preserves CICTT taxonomy integrity (`ARC`, `CFIT`, `LOC-I`). |
+| `dbo.Investigation` | `case_number`, `investigating_org_id`, `current_stage`, `investigation_level`, `stage_notes` | `ux_investigation_case_number (WHERE case_number IS NOT NULL)`; `FK -> ref.Organization`, `ref.Case_Stage` | `VARCHAR(16)` fits `BBX-YYYY-NNNN`; `VARCHAR(8)` covers `'Full'`/`'Limited'`. |
+| `dbo.Safety_Recommendation` | `rec_number`, `addressee_org_id` *(and nullable `airline_id`)* | `ux_rec_number`; `ck_rec_addressee (airline_id IS NOT NULL OR addressee_org_id IS NOT NULL)`; `FK -> ref.Organization` | `VARCHAR(20)` fits `PAK-YYYY-NNNN`; allows addressing regulators (`PCAA`), makers (`AIRBUS`), ANSPs (`PAA`), or airlines. |
+| `dbo.Users` | `org_id`, *(plus extended `role` CHECK)* | `role IN (...,'ForeignRep','Regulator')`; `ck_users_org`; `FK -> ref.Organization` | `INT NULL` binds `ForeignRep`/`Regulator` logins strictly to their organisation for RLS scoping. |
+
+---
+
+### 3.2 New Phase 2 Tables by Schema (21 Tables)
+
+#### Schema `ref` — Reference Master Data & Case State Machine (6 Tables)
+
+| # | Table | Key Columns & Datatypes | Constraints / FKs | Why These Datatypes |
+|---|---|---|---|---|
+| 32 | `ref.State` | `state_id INT PK`, `iso2 CHAR(2) UQ`, `name VARCHAR(60)`, `region VARCHAR(40)` | `iso2` checked `LEN=2` | Fixed `CHAR(2)` avoids length-prefix overhead for ISO 3166-1 alpha-2 country codes (`PK`, `FR`, `US`). |
+| 33 | `ref.Organization` | `org_id INT PK`, `name VARCHAR(120)`, `short_name VARCHAR(20) UQ`, `org_type VARCHAR(20)`, `state_id INT`, `parent_org_id INT NULL`, `airline_id INT NULL` | Self-FK `parent_org_id -> ref.Organization`, FK `ref.State`, `dbo.Airline` (`ux_org_airline`) | `VARCHAR(20)` fits `ICAO`, `BASI`, `KHI-ACC`; self-FK models subordinate control units (`KHI-ACC -> PAA`). |
+| 34 | `ref.Occurrence_Category` | `category_code VARCHAR(8) PK`, `name VARCHAR(100)`, `description VARCHAR(300)` | Lookup table (no CHECK list) | `VARCHAR(8)` accommodates standard CICTT codes (`LOC-I`, `SCF-PP`) plus room for ICAO updates without DDL changes. |
+| 35 | `ref.Rule_Setting` | `rule_code VARCHAR(30) PK`, `value_int INT`, `description VARCHAR(200)`, `source_ref VARCHAR(120)` | `CHECK (value_int > 0)` | Data-driven `INT` thresholds (`PRELIM_DAYS=30`, `COMMENT_DAYS=60`, `REC_REPLY_DAYS=90`, `FINAL_DAYS=365`, `ICAO_PRELIM_KG=2250`) avoid hard-coded magic numbers. |
+| 36 | `ref.Case_Stage` | `stage_code VARCHAR(16) PK`, `stage_order TINYINT NULL`, `name VARCHAR(60)`, `sla_days SMALLINT NULL` | `ux_case_stage_order (WHERE stage_order IS NOT NULL)` | `VARCHAR(16)` fits `NOT_INVESTIGATED`; `TINYINT` (0–255) for workflow order; `SMALLINT` fits `365`-day SLA. |
+| 37 | `ref.Stage_Transition` | `(from_stage, to_stage) PK`, `allowed_role VARCHAR(20)`, `note VARCHAR(150)` | FKs -> `ref.Case_Stage`; `CHECK (from_stage <> to_stage)` | Composite PK enforces unique transitions as data; both procedures and triggers validate moves from this table. |
+
+#### Schema `occ` — Raw Occurrence Intake (1 Table)
+
+| # | Table | Key Columns & Datatypes | Constraints / FKs | Why These Datatypes |
+|---|---|---|---|---|
+| 38 | `occ.Occurrence_Notification` | `notif_id INT PK`, `reported_by_org_id INT`, `channel VARCHAR(20)`, `occurred_at_utc DATETIME2`, `location_text VARCHAR(200)`, `latitude/longitude DECIMAL(9,6)`, `triage_status VARCHAR(16)`, `incident_id INT NULL` | FKs -> `ref.Organization`, `dbo.Incident`; filtered `ix_notif_received`; `INSTEAD OF UPDATE` lock `trg_notification_triaged_lock` | `DATETIME2` UTC records cross-border reporting accurately; `DECIMAL(9,6)` matches `dbo.Airport`; `NVARCHAR(MAX)` holds multilingual narrative without truncation. |
+
+#### Schema `inv` — Case Lifecycle, Evidence Custody, Findings, Reports & ICAO (14 Tables + `inv.seq_case_no`)
+
+| # | Table | Key Columns & Datatypes | Constraints / FKs | Why These Datatypes |
+|---|---|---|---|---|
+| 39 | `inv.Case_Stage_History` | `history_id INT PK`, `investigation_id INT`, `from_stage/to_stage VARCHAR(16)`, `changed_at DATETIME2(0)`, `changed_by VARCHAR(100)`, `note VARCHAR(300)` | FKs -> `dbo.Investigation`, `ref.Case_Stage`; `ix_stage_history_case` | `DATETIME2(0)` (1-second precision) saves bytes over fractional nanoseconds while tracking chronological stage durations. |
+| 40 | `inv.IIC_History` | `iic_history_id INT PK`, `investigation_id INT`, `investigator_id INT`, `from_date DATE`, `to_date DATE NULL`, `reason VARCHAR(200)` | `ux_one_current_iic (WHERE to_date IS NULL)` (**Rule R3**) | `DATE` matches daily appointment granularity; filtered unique index guarantees at most one active IIC per case. |
+| 41 | `inv.State_Notification` | `notice_id INT PK`, `investigation_id INT`, `org_id INT`, `notified_as VARCHAR(25)`, `sent_at_utc DATETIME2(0)`, `acknowledged_at_utc DATETIME2(0)`, `method VARCHAR(20)` | `UNIQUE (investigation_id, org_id, notified_as)`; `CHECK (ack >= sent)` | `DATETIME2(0)` in UTC records diplomatic/AFTN notices across time zones; `VARCHAR(25)` fits `State of Manufacture`. |
+| 42 | `inv.Case_Participant` | `participant_id INT PK`, `investigation_id INT`, `org_id INT`, `role VARCHAR(30)`, `person_name VARCHAR(100)`, `parent_participant_id INT NULL`, `user_id INT NULL` | Self-FK `parent_participant_id`; FKs -> `Investigation`, `Organization`, `Users` | Self-FK implements Annex 13 Adviser -> Accredited Representative hierarchy; `user_id` powers `fn_UserCanSeeCase` RLS. |
+| 43 | `inv.Evidence_Item` | `item_id INT PK`, `investigation_id INT`, `item_code VARCHAR(32) UQ`, `item_type VARCHAR(30)`, `is_protected BIT`, `sha256 BINARY(32)`, `current_holder_org_id INT` | `ix_evidence_case`; closed-case trigger (`50312`) | `BINARY(32)` stores a raw SHA-256 hash in 32 bytes (half the space of 64-char hex) matching `HASHBYTES('SHA2_256', ...)`. |
+| 44 | `inv.Custody_Transfer` | `transfer_id INT PK`, `item_id INT`, `from_org_id/to_org_id INT`, `transferred_at DATETIME2`, `purpose VARCHAR(20)`, `seal_no VARCHAR(60)` | `ix_custody_item_time`; **Rule R5** `trg_custody_holder_check` & append-only `trg_custody_append_only` | `DATETIME2` orders rapid lab handovers cleanly without collisions; `VARCHAR(60)` accommodates tamper-evident seal identifiers. |
+| 45 | `inv.Recorder_Readout` | `readout_id INT PK`, `item_id INT`, `lab_org_id INT`, `readout_date DATE`, `result VARCHAR(16)`, `parameters_recovered INT`, `duration_minutes INT` | Enforced to `FDR`/`CVR` items by `inv.sp_RecordReadout` (`50307`) | Metadata-only counts (`INT`, `DATE`) avoid storing restricted cockpit audio while logging readout provenance. |
+| 46 | `inv.Access_Log` | `access_id BIGINT PK`, `user_id INT`, `item_id INT NULL`, `report_id INT NULL`, `action VARCHAR(16)`, `accessed_at DATETIME2`, `allowed BIT` | Logs granted and denied attempts (**Rule R6**, `50308`) | `BIGINT` accommodates high-volume view/export audit telemetry across the lifetime of the authority. |
+| 47 | `inv.Finding` | `finding_id INT PK`, `investigation_id INT`, `finding_type VARCHAR(30)`, `finding_no INT`, `text NVARCHAR(1000)`, `cause_id INT NULL` | `UNIQUE (investigation_id, finding_no)`; RLS policy `rls.pol_p2_case_isolation` | `NVARCHAR(1000)` supports formal technical conclusions cleanly; `finding_no INT` orders Final Report Section 3. |
+| 48 | `inv.Finding_Evidence` | `(finding_id, item_id) PK` | FKs -> `inv.Finding (ON DELETE CASCADE)`, `inv.Evidence_Item` | Compact composite PK junction links findings to same-case evidence (`STRING_SPLIT` + cross-case check `50309`). |
+| 49 | `inv.Report` | `report_id INT PK`, `investigation_id INT`, `report_type VARCHAR(20)`, `version_no INT`, `status VARCHAR(20)`, `consult_deadline DATE`, `published_at DATETIME2(0)`, `sha256 BINARY(32)` | `UNIQUE (investigation_id, report_type, version_no)`; `ux_one_final_published` (**Rule R9**); **Rule R10** lock | `DATE` models 60-day Annex 13 comment deadlines precisely; `BINARY(32)` verifies PDF/archive integrity. |
+| 50 | `inv.Report_Comment` | `comment_id INT PK`, `report_id INT`, `participant_id INT`, `received_at DATETIME2(0)`, `comment_text NVARCHAR(2000)`, `decision VARCHAR(30)` | **Rule R7** `inv.trg_comment_window` (`50358`); **Rule R10** lock | `NVARCHAR(2000)` preserves international accredited representative technical comments in Unicode. |
+| 51 | `inv.Recommendation_Response` | `response_id INT PK`, `rec_id INT`, `received_at DATETIME2(0)`, `response_text NVARCHAR(MAX)`, `assessment VARCHAR(20)`, `responded_by VARCHAR(100)` | `FK -> dbo.Safety_Recommendation`; feeds `inv.v_rec_reply_overdue` (**Rule R11**) | `NVARCHAR(MAX)` stores formal regulator/airline action letters; `VARCHAR(20)` fits `Partly Adequate`. |
+| 52 | `inv.ICAO_Submission` | `submission_id INT PK`, `investigation_id INT`, `report_kind VARCHAR(30)`, `payload NVARCHAR(MAX)`, `payload_sha256 BINARY(32)`, `status VARCHAR(16)` | Built via `FOR JSON PATH` in `inv.sp_BuildICAOReport` | `NVARCHAR(MAX)` holds nested ADREP JSON; `BINARY(32)` provides cryptographic tamper proof at generation time. |
+
+#### Schema `pub` — Read-Only Public Portal Views (2 Views, 0 Base Tables)
+
+- **`pub.v_published_reports`:** Public catalogue exposing ONLY `status = 'Published'` reports of types `Preliminary`, `Interim Statement`, and `Final` (never Drafts, Consultation versions, CVR records, or personal names).
+- **`pub.v_public_statistics`:** Aggregate occurrence statistics by `occurrence_year`, `occurrence_class`, `category_code`, and `flight_scope` (`dbo.fn_FlightScopeAll()`), safe for `GRANT SELECT ON SCHEMA::pub TO [role_public]`.
