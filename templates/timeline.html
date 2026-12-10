@@ -9,7 +9,10 @@
       {{ inc.incident_date }} &middot; {{ inc.airline }} &middot; {{ inc.model }} ({{ inc.registration }}) &middot; {{ inc.location }} &middot; {{ inc.phase_of_flight }}
     </div>
   </div>
-  <a class="btn btn-sm btn-outline-dark" href="/incident/{{ inc.incident_id }}">&larr; Back to Incident #{{ inc.incident_id }}</a>
+  <div class="d-flex gap-2">
+    {% if inc.case_id %}<a class="btn btn-sm btn-primary" href="/case/{{ inc.case_id }}">Open Case Workspace</a>{% endif %}
+    <a class="btn btn-sm btn-outline-dark" href="/incident/{{ inc.incident_id }}">&larr; Back to Incident #{{ inc.incident_id }}</a>
+  </div>
 </div>
 
 {# ---- Filter chips by event type ---- #}
@@ -28,6 +31,8 @@
     </div>
     {% if role == 'Airline' %}
       <span class="badge text-bg-light border small">Airline view: internal audit, team &amp; evidence hidden</span>
+    {% elif role in ('ForeignRep', 'Regulator') %}
+      <span class="badge text-bg-light border small">{{ role }} view: protected evidence &amp; internal drafts hidden</span>
     {% endif %}
   </div>
 </div>

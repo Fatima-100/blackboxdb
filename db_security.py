@@ -21,10 +21,16 @@ def set_context(c):
                 role = session.get("role")
                 cur.execute("EXEC sp_set_session_context @key = N'app_user', @value = ?", session["username"])
                 cur.execute("EXEC sp_set_session_context @key = N'role', @value = ?", role)
+                if session.get("user_id") is not None:
+                    cur.execute("EXEC sp_set_session_context @key = N'user_id', @value = ?", int(session["user_id"]))
                 if role == "Airline" and session.get("airline_id") is not None:
                     cur.execute("EXEC sp_set_session_context @key = N'airline_id', @value = ?", int(session["airline_id"]))
                 else:
                     cur.execute("EXEC sp_set_session_context @key = N'airline_id', @value = NULL")
+                if session.get("org_id") is not None:
+                    cur.execute("EXEC sp_set_session_context @key = N'org_id', @value = ?", int(session["org_id"]))
+                else:
+                    cur.execute("EXEC sp_set_session_context @key = N'org_id', @value = NULL")
         else:
             cur.execute("EXEC sp_set_session_context @key = N'role', @value = N'System'")
     finally:

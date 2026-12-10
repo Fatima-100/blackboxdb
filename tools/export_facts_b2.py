@@ -14,7 +14,7 @@ from db import conn
 DOCS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs")
 
 COLUMNS = """
-SELECT t.name AS table_name, c.column_id AS ordinal, c.name AS column_name,
+SELECT SCHEMA_NAME(t.schema_id) AS schema_name, t.name AS table_name, c.column_id AS ordinal, c.name AS column_name,
        CASE WHEN ty.name IN ('varchar','nvarchar','char','nchar','varbinary','binary')
               THEN ty.name + '(' + CASE WHEN c.max_length = -1 THEN 'MAX'
                                         WHEN ty.name IN ('nvarchar','nchar') THEN CAST(c.max_length / 2 AS VARCHAR(10))
@@ -39,11 +39,13 @@ LEFT JOIN (SELECT ic.object_id, ic.column_id FROM sys.indexes i
 LEFT JOIN (SELECT DISTINCT parent_object_id, parent_column_id FROM sys.foreign_key_columns) fk
        ON fk.parent_object_id = c.object_id AND fk.parent_column_id = c.column_id
 WHERE t.is_ms_shipped = 0
-ORDER BY t.name, c.column_id"""
+ORDER BY SCHEMA_NAME(t.schema_id), t.name, c.column_id"""
 
 RELATIONSHIPS = """
 SELECT fk.name AS fk_name,
+       OBJECT_SCHEMA_NAME(fk.referenced_object_id) AS parent_schema,
        OBJECT_NAME(fk.referenced_object_id) AS parent_table, rc.name AS parent_column,
+       OBJECT_SCHEMA_NAME(fk.parent_object_id) AS child_schema,
        OBJECT_NAME(fk.parent_object_id)     AS child_table,  pc.name AS child_column,
        fk.delete_referential_action_desc AS on_delete, fk.update_referential_action_desc AS on_update,
        fkc.constraint_column_id AS column_order
@@ -52,15 +54,17 @@ JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
 JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id AND pc.column_id = fkc.parent_column_id
 JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id
 WHERE fk.is_ms_shipped = 0
-ORDER BY OBJECT_NAME(fk.parent_object_id), fk.name, fkc.constraint_column_id"""
+ORDER BY OBJECT_SCHEMA_NAME(fk.parent_object_id), OBJECT_NAME(fk.parent_object_id), fk.name, fkc.constraint_column_id"""
 
 CONSTRAINTS = """
-SELECT OBJECT_NAME(cc.parent_object_id) AS table_name, 'CHECK' AS kind, cc.name AS constraint_name,
+SELECT OBJECT_SCHEMA_NAME(cc.parent_object_id) AS schema_name,
+       OBJECT_NAME(cc.parent_object_id) AS table_name, 'CHECK' AS kind, cc.name AS constraint_name,
        ISNULL(COL_NAME(cc.parent_object_id, cc.parent_column_id), '') AS columns_used, cc.definition AS definition
 FROM sys.check_constraints cc
 WHERE cc.is_ms_shipped = 0
 UNION ALL
-SELECT t.name,
+SELECT SCHEMA_NAME(t.schema_id) AS schema_name,
+       t.name,
        CASE WHEN i.is_primary_key = 1 THEN 'PRIMARY KEY' WHEN i.is_unique_constraint = 1 THEN 'UNIQUE'
             WHEN i.has_filter = 1 THEN 'UNIQUE FILTERED INDEX' ELSE 'UNIQUE INDEX' END,
        i.name,
@@ -70,7 +74,7 @@ SELECT t.name,
        ISNULL(i.filter_definition, '')
 FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id
 WHERE t.is_ms_shipped = 0 AND (i.is_primary_key = 1 OR i.is_unique = 1)
-ORDER BY 1, 2, 3"""
+ORDER BY 1, 2, 3, 4"""
 
 
 def dump(cur, sql, name):
@@ -95,5 +99,5 @@ if __name__ == "__main__":
     n_tables = cur.execute("SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0").fetchone()[0]
     n_fk = cur.execute("SELECT COUNT(*) FROM sys.foreign_keys WHERE is_ms_shipped = 0").fetchone()[0]
     print(f"\nTables in the database: {n_tables} | foreign keys: {n_fk} | foreign-key columns exported: {len(rels)}")
-    print("Check: columns.csv must list", n_tables, "different tables:", len({r[0] for r in cols}) == n_tables)
+    print("Check: columns.csv must list", n_tables, "different tables:", len({(r[0], r[1]) for r in cols}) == n_tables)
     cur.close(); c.close()

@@ -42,8 +42,39 @@
 
 ---
 
-## 3. Process (Member B — to be completed in B15–B22)
-- *Who notified whom and when, team formation order, IIC organisation, participating States (BEA, NTSB) and technical advisers (Airbus, CFM/Safran, EASA), dates of preliminary report, interim statements, and final report release.*
+## 3. Process (Member B — B15–B22)
 
-## 4. Findings and Recommendations (Member B — to be completed in B15–B22)
-- *Causes, contributing factors, and safety recommendations with addressees (PCAA, PIA, Airbus, PAA/ATC).*
+| Step / Milestone | Date / Timing | Organisations & Roles Involved | Report Reference |
+|---|---|---|---|
+| **Occurrence & Initial Notification** | 22 May 2020 (same day) | Karachi ATC (`KHI-ACC`) notifies Pakistan Aircraft Accident Investigation Board (`AAIB` / `BASI`); State of Occurrence, Registry, and Operator = Pakistan (`PK`). | Final Report §1.1, §1.17 (p. 1, p. 41) |
+| **Annex 13 State Notifications** | 22 May 2020 (within hours) | Sent to **France** (`BEA` — State of Design & Manufacture of Airbus A320 airframe; also co-State of CFM56 engine consortium), **USA** (`NTSB` — engine consortium / component State of Design), and **ICAO** (aircraft MTOW ~77,000 kg >> 2,250 kg threshold). | Final Report Foreword / §1.1 (p. ii, p. 1) |
+| **Case Opening & IIC Appointment** | 22 May 2020 | AAIB/BASI Pakistan opens Full Annex 13 investigation (`BBX-2020-0001`) and appoints Investigator-in-Charge (IIC) and specialist groups (Operations, Engineering, FDR/CVR, ATC, Human Factors). | Final Report §1.1 (p. 1) |
+| **Foreign Accredited Reps & Advisers** | May 2020 | **BEA (France)** appoints Accredited Representative with Technical Advisers from **Airbus**, **CFM International / Safran**, and **EASA**; **NTSB (USA)** appoints Accredited Representative. | Final Report Foreword (p. ii) |
+| **Preliminary Report** | June 2020 (~1 month) | Published within the Annex 13 §7.4 30-day target window with factual timeline and initial recorder readout summary from BEA Le Bourget lab. | Prelim Report (June 2020) |
+| **Interim Statements** | May 2021, May 2022, May 2023 | Issued at 12-month anniversaries under Annex 13 §6.6 while final technical, human-factors, and ATC analysis continued (`Rule R12`). | Final Report Foreword; Interim Statements |
+| **Draft Final Consultation (60 days)** | Late 2023 | Draft Final Report circulated to participating States (`BEA` France, `NTSB` USA) for Annex 13 §6.3 60-day comment period (`inv.Report_Comment`); accepted comments incorporated. | Final Report Foreword |
+| **Final Report Publication & Follow-up** | April 2024 | Final Investigation Report released publicly (`pub.v_published_reports`); safety recommendations tracked against addressees (`Rule R11` 90-day reply window). | Final Report (April 2024) |
+
+---
+
+## 4. Findings and Recommendations (Member B — B15–B22)
+
+### 4.1 Causes, Contributing Factors & Factual Findings (Evidence-Backed)
+
+| Type | Finding Summary (No Personal Names — Annex 13 §5.12) | Supporting Evidence | Report Reference |
+|---|---|---|---|
+| **Cause** | Unstabilised high-energy first approach to RWY 25L followed by premature landing gear retraction and gear-up engine nacelle contact with the runway surface. | `FDR`, `CVR`, `ATC Recording`, `Photo` (CCTV) | Final Report §3.1, §3.2 (p. 52–54) |
+| **Cause** | Mechanical damage to both CFM56-5B4/P engine accessory gearboxes and lubrication systems caused oil loss and dual-engine thrust loss during climb-out/go-around. | `FDR`, `Wreckage`, `Photo` (CCTV) | Final Report §3.2 (p. 53–54) |
+| **Contributing Factor** | Non-adherence by flight crew to Standard Operating Procedures (SOPs), stabilised-approach gates, and missed-approach callouts. | `FDR`, `CVR` (team-only protected summary) | Final Report §3.2 (p. 53–54) |
+| **Contributing Factor** | Incomplete ATC-to-crew communication regarding observed runway contact sparks and landing gear configuration prior to first touchdown. | `ATC Recording`, `Photo` (CCTV) | Final Report §3.2 (p. 53–54) |
+| **Finding** | Aircraft landing gear extension/retraction system and braking system had no pre-existing technical malfunction prior to the occurrence flight. | `FDR`, `Maintenance Record` | Final Report §3.1 (p. 52) |
+| **Other Safety Issue** | Systemic gaps in Crew Resource Management (CRM), cockpit gradient monitoring, and ATC abnormal-observation phraseology. | `CVR`, `ATC Recording` | Final Report §3.2, §4 (p. 54–56) |
+
+### 4.2 Key Safety Recommendations & Addressees (B19)
+
+| Addressee (`ref.Organization` / `Airline`) | Focus Area | Annex 13 Tracking | Report Reference |
+|---|---|---|---|
+| **Pakistan Civil Aviation Authority (`PCAA`)** | Strengthen regulatory oversight of stabilised-approach compliance audits, simulator CRM checks, and ATC abnormal-observation phraseology at aerodromes. | 90-day reply window (`REC_REPLY_DAYS`; overdue demo for Rule R11) | Final Report §4.1 (p. 55–57) |
+| **Operator Airline (`PIA`)** | Enforce mandatory go-around execution from unstabilised approaches, SOP compliance, and Flight Data Monitoring (FDM) exceedance follow-up. | Response recorded (`Adequate`) | Final Report §4.2 (p. 57–58) |
+| **Airbus (`AIRBUS`)** | Review flight-crew guidance and FCOM documentation regarding high-energy approach gear-retraction warnings and thrust-lever operational cues. | Response recorded (`Partly Adequate`) | Final Report §4.3 (p. 58–59) |
+| **Pakistan Airports Authority / ATC (`PAA`)** | Formalise tower/approach procedures to promptly warn crews when abnormal configuration or runway sparks are visually observed. | Tracked under Safety Recommendations register | Final Report §4.1 (p. 56–57) |

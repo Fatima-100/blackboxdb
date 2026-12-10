@@ -95,7 +95,9 @@ def finish_login(u):
     nxt = (session.get("pending_2fa") or {}).get("next") or request.args.get("next", "")
     session.clear()                                       # new session id and new CSRF token after login
     session.update(user_id=u["user_id"], username=u["username"], full_name=u["full_name"], role=u["role"],
-                   airline_id=u["airline_id"], airline_name=u["airline_name"], last_seen=int(time.time()))
+                   airline_id=u["airline_id"], airline_name=u["airline_name"],
+                   org_id=u.get("org_id"), org_short_name=u.get("org_short_name"),
+                   last_seen=int(time.time()))
     return redirect(safe_next(nxt, home_for(u["role"])))
 
 

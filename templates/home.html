@@ -26,9 +26,24 @@
    <li><b>{{ officer.open_investigations }}</b> investigations open</li>
    <li><b>{{ officer.uninvestigated_over_7d }}</b> incidents older than 7 days with no investigation</li></ul>{% endif %}
   {% if notes %}<div class="small text-muted">Last CSV import: {{ notes.file_name }} by {{ notes.uploaded_by }}, {{ notes.total_rows }} rows, {{ notes.uploaded_at }}</div>{% endif %}
-  <div class="d-flex flex-wrap gap-2 mt-3"><a class="btn btn-sm btn-outline-dark" href="/admin">Manage users and data</a><a class="btn btn-sm btn-outline-dark" href="/import">Import CSV</a><a class="btn btn-sm btn-outline-dark" href="/">Analytics dashboard</a></div>
+  <div class="d-flex flex-wrap gap-2 mt-3"><a class="btn btn-sm btn-outline-dark" href="/admin">Manage users and data</a><a class="btn btn-sm btn-outline-dark" href="/import">Import CSV</a><a class="btn btn-sm btn-outline-dark" href="/">Analytics dashboard</a><a class="btn btn-sm btn-outline-dark" href="/cases">Case Board</a></div>
  </div></div>
 </div>
+{% if case_stages or overdue_deadlines %}
+<div class="row g-3 mt-1">
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Annex 13 Cases by Stage</h6>
+  <div class="d-flex flex-wrap gap-2 mt-2">
+   {% for st in case_stages %}
+    <a class="badge text-bg-light border text-decoration-none p-2" href="/cases?stage={{ st.stage_code }}">{{ st.name }}: <strong>{{ st.n }}</strong></a>
+   {% endfor %}
+  </div></div></div>
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Overdue Annex 13 Case Deadlines
+  {% if rec_reply_overdue and rec_reply_overdue.n %}<span class="badge bg-danger ms-1">{{ rec_reply_overdue.n }} rec replies &gt;90d</span>{% endif %}</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>Case</th><th>Kind</th><th>Due</th><th>Days</th></tr></thead>
+  {% for d in overdue_deadlines %}<tr class="table-danger"><td><a href="/case/{{ d.investigation_id }}?tab=reports">{{ d.case_number or ('#' ~ d.investigation_id) }}</a></td><td>{{ d.next_deadline_kind }}</td><td>{{ d.next_deadline_date }}</td><td>{{ d.days_remaining }}</td></tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No overdue Annex 13 case deadlines.</td></tr>{% endfor %}</table></div></div>
+</div>
+{% endif %}
 
 {# ======================= OFFICER ======================= #}
 {% elif role == 'Officer' %}
@@ -68,7 +83,57 @@
  <table class="table table-sm align-middle mb-0"><thead><tr><th>Incident</th><th>Severity</th><th>Location</th><th>My role</th><th>Started</th><th>Days running</th><th>Overdue recs</th></tr></thead>
  {% for c in cases %}<tr class="{{ 'table-danger' if c.overdue_recs }}"><td><a href="/incident/{{ c.incident_id }}">#{{ c.incident_id }}</a></td><td>{{ c.severity }}</td><td>{{ c.location }}</td><td>{{ c.team_role }}</td><td>{{ c.start_date }}</td><td>{{ c.days_running }}</td><td>{{ c.overdue_recs }}</td></tr>
  {% else %}<tr><td colspan="7" class="text-muted">No open cases.</td></tr>{% endfor %}</table></div>
+{% if p2_deadlines %}
+<div class="card p-3 mt-3"><h6>Next Annex 13 Deadlines</h6>
+ <table class="table table-sm align-middle mb-0"><thead><tr><th>Case</th><th>Stage</th><th>Next Deadline</th><th>Due Date</th><th>Days Left</th></tr></thead>
+ {% for d in p2_deadlines %}
+ <tr class="{{ 'table-danger' if d.days_remaining is not none and d.days_remaining < 0 }}">
+  <td><a href="/case/{{ d.investigation_id }}">{{ d.case_number or ('#' ~ d.investigation_id) }}</a></td>
+  <td>{{ d.current_stage }}</td><td>{{ d.next_deadline_kind or '-' }}</td>
+  <td>{{ d.next_deadline_date or '-' }}</td><td>{{ d.days_remaining if d.days_remaining is not none else '-' }}</td>
+ </tr>
+ {% endfor %}</table></div>
 {% endif %}
+{% endif %}
+
+{# ======================= FOREIGN ACCREDITED REP ======================= #}
+{% elif role == 'ForeignRep' %}
+<section class="strip mb-4">
+  <div><div class="num">{{ cases|length }}</div><div class="lbl">cases my State participates in</div></div>
+  <div><div class="num">{{ consultations|length }}</div><div class="lbl">open draft consultations</div></div>
+  <a href="/cases" class="text-decoration-none text-reset"><div class="num">&rarr;</div><div class="lbl">open case board</div></a>
+</section>
+<div class="row g-3">
+ <div class="col-lg-7"><div class="card p-3 h-100"><h6>My participating cases</h6>
+  <table class="table table-sm align-middle mb-0"><thead><tr><th>Case</th><th>Stage</th><th>Location</th><th>Date</th><th>Next Deadline</th></tr></thead>
+  {% for c in cases %}
+   <tr><td><a href="/case/{{ c.investigation_id }}">{{ c.case_number or ('#' ~ c.investigation_id) }}</a></td><td>{{ c.current_stage }}</td><td>{{ c.location }}</td><td>{{ c.incident_date }}</td><td>{{ c.next_deadline_kind or '-' }}{% if c.next_deadline_date %} ({{ c.next_deadline_date }}){% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="text-muted">No participating cases assigned yet.</td></tr>{% endfor %}</table></div></div>
+ <div class="col-lg-5"><div class="card p-3 h-100"><h6>Open Draft Final consultations</h6>
+  <table class="table table-sm align-middle mb-0"><thead><tr><th>Case</th><th>Version</th><th>Deadline</th><th>Days left</th></tr></thead>
+  {% for ct in consultations %}
+   <tr class="{{ 'table-danger' if ct.days_left is not none and ct.days_left < 0 }}"><td><a href="/case/{{ ct.investigation_id }}?tab=reports">{{ ct.case_number or ('#' ~ ct.investigation_id) }}</a></td><td>v{{ ct.version_no }}</td><td>{{ ct.consult_deadline }}</td><td>{{ ct.days_left }}</td></tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No open consultations awaiting comment.</td></tr>{% endfor %}</table></div></div>
+</div>
+
+{# ======================= REGULATOR ======================= #}
+{% elif role == 'Regulator' %}
+<section class="strip mb-4">
+  <div><div class="num">{{ recs|length }}</div><div class="lbl">open recommendations to my organisation</div></div>
+  <div><div class="num">{{ overdue|length }}</div><div class="lbl">overdue past 90-day Annex 13 reply window</div></div>
+  <a href="/cases" class="text-decoration-none text-reset"><div class="num">&rarr;</div><div class="lbl">view related cases</div></a>
+</section>
+<div class="card p-3"><h6>Safety recommendations awaiting reply</h6>
+ <table class="table table-sm align-middle mb-0"><thead><tr><th>Rec</th><th>Case</th><th>Priority</th><th>Issued</th><th>Days</th><th>Status</th><th>Action</th></tr></thead>
+ {% for r in recs %}
+  <tr class="{{ 'table-danger' if (not r.has_reply and r.days_since_issued and r.days_since_issued > 90) }}">
+   <td>{{ r.rec_number or ('#' ~ r.rec_id) }}</td>
+   <td>{% if r.investigation_id %}<a href="/case/{{ r.investigation_id }}?tab=recs">{{ r.case_number or ('#' ~ r.investigation_id) }}</a>{% else %}<a href="/incident/{{ r.incident_id }}">#{{ r.incident_id }}</a>{% endif %}</td>
+   <td>{{ r.priority }}</td><td>{{ r.issued_date }}</td><td>{{ r.days_since_issued }}d</td>
+   <td>{{ 'Replied (open)' if r.has_reply else 'Awaiting reply' }}</td>
+   <td><a class="btn btn-sm btn-outline-primary" href="/rec/{{ r.rec_id }}/response">Submit Reply</a></td>
+  </tr>
+ {% else %}<tr><td colspan="7" class="text-muted">No open recommendations addressed to your organisation.</td></tr>{% endfor %}</table></div>
 
 {# ======================= AIRLINE ======================= #}
 {% else %}
