@@ -274,6 +274,27 @@ def case_workspace(cid):
         if p["role"] != "Accredited Representative" and not (p["role"] == "Adviser" and p["parent_participant_id"])
     ]
 
+    slots = {
+        "evidence": _has_template("case/_tab_evidence.html"),
+        "findings": _has_template("case/_tab_findings.html"),
+        "reports": _has_template("case/_tab_reports.html"),
+        "recs": _has_template("case/_tab_recs.html"),
+        "icao": _has_template("case/_tab_icao.html"),
+    }
+    extra_ctx = {}
+    try:
+        if tab == "evidence" and slots["evidence"]:
+            import evidence_routes
+            extra_ctx.update(evidence_routes.get_evidence_tab_context(cid))
+        elif tab == "findings" and slots["findings"]:
+            import evidence_routes
+            extra_ctx.update(evidence_routes.get_findings_tab_context(cid))
+        elif tab == "icao" and slots["icao"]:
+            import icao_routes
+            extra_ctx.update(icao_routes.get_icao_tab_context(cid))
+    except pyodbc.Error as e:
+        flash(friendly_error(e, clean(e)), "danger")
+
     return render_template(
         "case/case.html",
         case=case,
@@ -289,13 +310,8 @@ def case_workspace(cid):
         other_participants=other_participants,
         orgs=cached_query("ref_orgs_list", "SELECT org_id, short_name, name, org_type FROM ref.Organization ORDER BY org_type, short_name"),
         investigators=cached_query("investigators_list", "SELECT investigator_id, name, agency FROM dbo.Investigator ORDER BY name"),
-        slots={
-            "evidence": _has_template("case/_tab_evidence.html"),
-            "findings": _has_template("case/_tab_findings.html"),
-            "reports": _has_template("case/_tab_reports.html"),
-            "recs": _has_template("case/_tab_recs.html"),
-            "icao": _has_template("case/_tab_icao.html"),
-        },
+        slots=slots,
+        **extra_ctx,
     )
 
 

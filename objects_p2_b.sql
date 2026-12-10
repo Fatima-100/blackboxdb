@@ -257,7 +257,9 @@ SELECT req.investigation_id,
        req.org_name,
        req.state_name,
        req.notified_as,
-       CAST(CASE WHEN inv_org.state_id IS NOT NULL AND tgt_org.state_id = inv_org.state_id THEN 1 ELSE 0 END AS BIT) AS is_same_state,
+       CAST(CASE WHEN req.notified_as <> 'ICAO'
+                      AND inv_org.state_id IS NOT NULL
+                      AND tgt_org.state_id = inv_org.state_id THEN 1 ELSE 0 END AS BIT) AS is_same_state,
        sn.notice_id,
        sn.sent_at_utc,
        sn.acknowledged_at_utc,
