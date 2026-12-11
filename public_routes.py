@@ -8,10 +8,9 @@ Routes:
   GET /public                    -> Public reports search + Chart.js safety statistics
   GET /public/report/<report_id> -> Single published report view/download (404 for any non-published or draft report)
 """
-import json
 import os
 from flask import abort, render_template, request, send_file
-from db import query
+from db import cached_query, query
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -36,46 +35,45 @@ def public_portal():
 
     reports = query(sql, args)
 
-    # Aggregate statistics from pub.v_public_statistics
-    by_year_class = query("""
-        SELECT occurrence_year, occurrence_class,
-               SUM(occurrence_count) AS n,
-               SUM(total_fatalities) AS fatalities
-          FROM pub.v_public_statistics
-         GROUP BY occurrence_year, occurrence_class
-         ORDER BY occurrence_year ASC
-    """)
-    by_scope = query("""
-        SELECT flight_scope, SUM(occurrence_count) AS n
-          FROM pub.v_public_statistics
-         GROUP BY flight_scope
-         ORDER BY n DESC
-    """)
-    totals = query("""
-        SELECT SUM(occurrence_count) AS total_occ,
-               SUM(CASE WHEN occurrence_class = 'Accident' THEN occurrence_count ELSE 0 END) AS accidents,
-               SUM(CASE WHEN occurrence_class = 'Serious Incident' THEN occurrence_count ELSE 0 END) AS serious,
-               SUM(total_fatalities) AS fatalities
-          FROM pub.v_public_statistics
-    """, one=True) or {}
+    # Single cached read of pub.v_public_statistics (avoids 4 separate SQL scans per page load)
+    stats_rows = cached_query("pub_stats_all", "SELECT * FROM pub.v_public_statistics", ttl=60)
+    by_yc = {}
+    by_sc = {}
+    totals = {"total_occ": 0, "accidents": 0, "serious": 0, "fatalities": 0}
+    year_set = set()
+    for r in stats_rows:
+        y = int(r["occurrence_year"])
+        cls = r["occurrence_class"]
+        sc = r["flight_scope"]
+        cnt = int(r["occurrence_count"] or 0)
+        fat = int(r["total_fatalities"] or 0)
+        year_set.add(y)
+        by_yc[(y, cls)] = by_yc.get((y, cls), 0) + cnt
+        by_sc[sc] = by_sc.get(sc, 0) + cnt
+        totals["total_occ"] += cnt
+        totals["fatalities"] += fat
+        if cls == "Accident":
+            totals["accidents"] += cnt
+        elif cls == "Serious Incident":
+            totals["serious"] += cnt
 
-    categories = query("SELECT category_code, name FROM ref.Occurrence_Category ORDER BY category_code")
-    years = query("SELECT DISTINCT occurrence_year AS y FROM pub.v_public_statistics ORDER BY y DESC")
+    categories = cached_query("pub_cats", "SELECT category_code, name FROM ref.Occurrence_Category ORDER BY category_code", ttl=300)
+    years = [{"y": y} for y in sorted(year_set, reverse=True)]
 
     # Build chart data (last 12 years)
-    all_years = sorted({r["occurrence_year"] for r in by_year_class})[-12:]
+    all_years = sorted(year_set)[-12:]
     classes = ("Accident", "Serious Incident", "Incident")
-    lookup = {(r["occurrence_year"], r["occurrence_class"]): int(r["n"]) for r in by_year_class}
     chart_yearly = {
         "labels": [str(y) for y in all_years],
         "datasets": [
-            {"label": c, "data": [lookup.get((y, c), 0) for y in all_years]}
+            {"label": c, "data": [by_yc.get((y, c), 0) for y in all_years]}
             for c in classes
         ],
     }
+    sorted_scopes = sorted(by_sc.items(), key=lambda kv: kv[1], reverse=True)
     chart_scope = {
-        "labels": [r["flight_scope"] for r in by_scope],
-        "data": [int(r["n"]) for r in by_scope],
+        "labels": [k for k, _ in sorted_scopes],
+        "data": [v for _, v in sorted_scopes],
     }
 
     return render_template(

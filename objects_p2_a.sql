@@ -999,16 +999,27 @@ SELECT YEAR(i.incident_date)              AS occurrence_year,
        i.occurrence_class,
        ISNULL(i.category_code, 'UNK')     AS category_code,
        ISNULL(oc.name, 'Unknown')         AS category_name,
-       fs.flight_scope,
+       CASE
+         WHEN i.flight_id IS NULL THEN 'Unknown'
+         WHEN oap.country = dap.country THEN 'Domestic'
+         ELSE 'International'
+       END                                AS flight_scope,
        COUNT(*)                           AS occurrence_count,
        SUM(i.fatalities)                  AS total_fatalities,
        SUM(i.injuries)                    AS total_injuries
   FROM dbo.Incident i
-  JOIN dbo.fn_FlightScopeAll() fs       ON fs.incident_id = i.incident_id
+  LEFT JOIN dbo.Flight  f               ON f.flight_id      = i.flight_id
+  LEFT JOIN dbo.Airport oap             ON oap.airport_id   = f.origin_airport_id
+  LEFT JOIN dbo.Airport dap             ON dap.airport_id   = f.dest_airport_id
   LEFT JOIN ref.Occurrence_Category oc  ON oc.category_code = i.category_code
  WHERE i.is_deleted = 0
  GROUP BY YEAR(i.incident_date), i.occurrence_class,
-          ISNULL(i.category_code, 'UNK'), ISNULL(oc.name, 'Unknown'), fs.flight_scope;
+          ISNULL(i.category_code, 'UNK'), ISNULL(oc.name, 'Unknown'),
+          CASE
+            WHEN i.flight_id IS NULL THEN 'Unknown'
+            WHEN oap.country = dap.country THEN 'Domestic'
+            ELSE 'International'
+          END;
 GO
 
 -- What: public catalogue of published investigation reports (Preliminary, Interim Statement, Final only).
