@@ -31,6 +31,13 @@ EVENT_STYLES = {
     "Summary":        {"color": "#059669", "bg": "#d1fae5", "label": "Summary"},
     "Chat":           {"color": "#4f46e5", "bg": "#e0e7ff", "label": "Chat"},
     "Audit":          {"color": "#475569", "bg": "#f1f5f9", "label": "Audit"},
+    "Scene":          {"color": "#b45309", "bg": "#fef3c7", "label": "Scene / Responder"},
+    "Witness":        {"color": "#7e22ce", "bg": "#f3e8ff", "label": "Witness"},
+    "Judicial":       {"color": "#be123c", "bg": "#ffe4e6", "label": "Police Coord (§5.10)"},
+    "Waiver":         {"color": "#9f1239", "bg": "#ffe4e6", "label": "Waiver (§5.12)"},
+    "Delegation":     {"color": "#0369a1", "bg": "#e0f2fe", "label": "Delegation (§5.1)"},
+    "Family":         {"color": "#0f766e", "bg": "#ccfbf1", "label": "Family Briefing"},
+    "Reopen":         {"color": "#b91c1c", "bg": "#fee2e2", "label": "Case Reopened"},
 }
 
 
@@ -55,7 +62,7 @@ def incident_timeline(iid):
     if role == "Airline" and inc["airline_id"] != session.get("airline_id"):
         flash("You can only view timelines for incidents involving your own airline.", "danger")
         return redirect(url_for("incidents"))
-    if role in ("ForeignRep", "Regulator"):
+    if role in ("ForeignRep", "Regulator", "PoliceLiaison"):
         allowed = query(
             """SELECT TOP 1 inv.investigation_id
                  FROM dbo.Investigation inv
@@ -106,6 +113,6 @@ def incident_timeline(iid):
 
 
 def register(app, perms):
-    ALL = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator")
+    ALL = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator", "PoliceLiaison")
     perms["incident_timeline"] = ALL
     app.add_url_rule("/incident/<int:iid>/timeline", "incident_timeline", incident_timeline)

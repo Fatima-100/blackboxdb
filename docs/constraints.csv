@@ -48,10 +48,19 @@ dbo,Incident,CHECK,ck_incident_stat,status,([status]='Closed' OR [status]='Under
 dbo,Incident,CHECK,ck_incident_triage_dec,triage_decision,([triage_decision] IS NULL OR ([triage_decision]='Delegated' OR [triage_decision]='Not Investigated' OR [triage_decision]='Investigate'))
 dbo,Incident,PRIMARY KEY,PK__Incident__E6C40DA35A0C9286,incident_id,
 dbo,Incident,UNIQUE,uq_incident_event,"aircraft_id, incident_date, phase_of_flight",
+dbo,Incident_Aircraft,CHECK,ck_inc_ac_dmg,damage_level,([damage_level]='None' OR [damage_level]='Minor' OR [damage_level]='Substantial' OR [damage_level]='Destroyed')
+dbo,Incident_Aircraft,CHECK,ck_inc_ac_role,aircraft_role,([aircraft_role]='Parked/Ground' OR [aircraft_role]='Secondary' OR [aircraft_role]='Primary')
+dbo,Incident_Aircraft,PRIMARY KEY,pk_incident_aircraft,"incident_id, aircraft_id",
+dbo,Incident_Category,CHECK,ck_inc_cat_seq,sequence_no,([sequence_no]>=(1))
+dbo,Incident_Category,PRIMARY KEY,pk_incident_category,"incident_id, sequence_no",
+dbo,Incident_Category,UNIQUE,uq_incident_cat_code,"incident_id, category_code",
 dbo,Incident_Cause,PRIMARY KEY,PK__Incident__5FFC2872CD8EFA1B,"incident_id, cause_id",
 dbo,Incident_Cause,UNIQUE FILTERED INDEX,uq_one_primary_cause,incident_id,([is_primary]=(1))
 dbo,Incident_Crew,CHECK,ck_crew_injury,injury_status,([injury_status]='Fatal' OR [injury_status]='Serious' OR [injury_status]='Minor' OR [injury_status]='None')
 dbo,Incident_Crew,PRIMARY KEY,PK__Incident__72294721325AA5F6,"incident_id, crew_id",
+dbo,Incident_Injury_Matrix,CHECK,ck_inj_group,person_group,([person_group]='Ground / Third Party' OR [person_group]='Passengers' OR [person_group]='Cabin Crew' OR [person_group]='Flight Crew')
+dbo,Incident_Injury_Matrix,CHECK,ck_inj_nonneg,,([fatal_count]>=(0) AND [serious_count]>=(0) AND [minor_count]>=(0) AND [none_count]>=(0))
+dbo,Incident_Injury_Matrix,PRIMARY KEY,pk_incident_injury_matrix,"incident_id, person_group",
 dbo,Incident_Summary,CHECK,ck_summary_approved,,([status]<>'Approved' OR [approved_by] IS NOT NULL AND [approved_at] IS NOT NULL)
 dbo,Incident_Summary,CHECK,ck_summary_source,source,([source]='Manual' OR [source]='Template' OR [source]='AI')
 dbo,Incident_Summary,CHECK,ck_summary_status,status,([status]='Rejected' OR [status]='Approved' OR [status]='Draft')
@@ -84,42 +93,59 @@ dbo,Safety_Recommendation,CHECK,ck_rec_status,status,([status]='Closed' OR [stat
 dbo,Safety_Recommendation,PRIMARY KEY,PK__Safety_R__97D3CABD802E2A08,rec_id,
 dbo,Users,CHECK,ck_users_airline,,([role]='Airline' AND [airline_id] IS NOT NULL OR [role]<>'Airline' AND [airline_id] IS NULL)
 dbo,Users,CHECK,ck_users_investigator,,([investigator_id] IS NULL OR [role]='Investigator')
-dbo,Users,CHECK,ck_users_org,,(([role]='Regulator' OR [role]='ForeignRep') AND [org_id] IS NOT NULL OR NOT ([role]='Regulator' OR [role]='ForeignRep'))
-dbo,Users,CHECK,ck_users_role,role,([role]='Regulator' OR [role]='ForeignRep' OR [role]='Airline' OR [role]='Officer' OR [role]='Investigator' OR [role]='Admin')
+dbo,Users,CHECK,ck_users_org,,(([role]='PoliceLiaison' OR [role]='Regulator' OR [role]='ForeignRep') AND [org_id] IS NOT NULL OR NOT ([role]='PoliceLiaison' OR [role]='Regulator' OR [role]='ForeignRep'))
+dbo,Users,CHECK,ck_users_role,role,([role]='PoliceLiaison' OR [role]='Regulator' OR [role]='ForeignRep' OR [role]='Airline' OR [role]='Officer' OR [role]='Investigator' OR [role]='Admin')
 dbo,Users,PRIMARY KEY,PK__Users__B9BE370F5542F6A8,user_id,
 dbo,Users,UNIQUE,UQ__Users__F3DBC5729155E41F,username,
 dbo,Users,UNIQUE FILTERED INDEX,ux_users_investigator,investigator_id,([investigator_id] IS NOT NULL)
 dbo,Weather_Condition,PRIMARY KEY,PK__Weather___4CDA21013852D52A,weather_id,
 dbo,Weather_Condition,UNIQUE,UQ__Weather___E6C40DA2EB469A21,incident_id,
 inv,Access_Log,CHECK,ck_access_action,action,([action]='Export' OR [action]='Download' OR [action]='View')
-inv,Access_Log,PRIMARY KEY,PK__Access_L__10FA1E20517B9850,access_id,
+inv,Access_Log,PRIMARY KEY,PK__Access_L__10FA1E20893840B3,access_id,
+inv,Case_Delegation,CHECK,ck_deleg_scope,delegation_scope,([delegation_scope]='Partial - Wreckage' OR [delegation_scope]='Partial - Recorders' OR [delegation_scope]='Full')
+inv,Case_Delegation,PRIMARY KEY,pk_case_delegation,delegation_id,
 inv,Case_Participant,CHECK,ck_participant_not_own_parent,,([parent_participant_id] IS NULL OR [parent_participant_id]<>[participant_id])
 inv,Case_Participant,CHECK,ck_participant_role,role,([role]='Technical Party' OR [role]='Observer' OR [role]='Expert' OR [role]='Adviser' OR [role]='Accredited Representative')
 inv,Case_Participant,PRIMARY KEY,pk_case_participant,participant_id,
+inv,Case_Reopen_Log,PRIMARY KEY,pk_case_reopen,reopen_id,
 inv,Case_Stage_History,CHECK,ck_stage_history_move,,([from_stage] IS NULL OR [from_stage]<>[to_stage])
 inv,Case_Stage_History,PRIMARY KEY,pk_case_stage_history,history_id,
+inv,Citizen_Involvement,CHECK,ck_cit_counts,,([fatalities]>=(0) AND [serious_injuries]>=(0))
+inv,Citizen_Involvement,PRIMARY KEY,pk_citizen_involvement,"investigation_id, state_id",
 inv,Custody_Transfer,CHECK,ck_custody_purpose,purpose,([purpose]='Release' OR [purpose]='Return' OR [purpose]='Analysis' OR [purpose]='Readout' OR [purpose]='Storage')
-inv,Custody_Transfer,PRIMARY KEY,PK__Custody___78E6FD3330F0DF8C,transfer_id,
+inv,Custody_Transfer,CHECK,ck_custody_receipt_status,receipt_status,([receipt_status]='Confirmed' OR [receipt_status]='Pending')
+inv,Custody_Transfer,PRIMARY KEY,PK__Custody___78E6FD33912596CB,transfer_id,
 inv,Evidence_Item,CHECK,ck_ev_type,item_type,([item_type]='Other' OR [item_type]='Document' OR [item_type]='Photo' OR [item_type]='Witness Statement' OR [item_type]='Maintenance Record' OR [item_type]='Radar Data' OR [item_type]='ATC Recording' OR [item_type]='Wreckage' OR [item_type]='CVR' OR [item_type]='FDR')
-inv,Evidence_Item,PRIMARY KEY,PK__Evidence__52020FDD91554494,item_id,
+inv,Evidence_Item,PRIMARY KEY,PK__Evidence__52020FDD1D563690,item_id,
 inv,Evidence_Item,UNIQUE,uq_evidence_code,item_code,
+inv,Family_Briefing,CHECK,ck_fb_cnt,families_notified_count,([families_notified_count]>=(0))
+inv,Family_Briefing,CHECK,ck_fb_type,briefing_type,([briefing_type]='Pre-Release Final Briefing' OR [briefing_type]='Interim Update' OR [briefing_type]='Preliminary Briefing' OR [briefing_type]='Initial Contact')
+inv,Family_Briefing,PRIMARY KEY,pk_family_briefing,briefing_id,
 inv,Finding,CHECK,ck_finding_no_pos,finding_no,([finding_no]>(0))
 inv,Finding,CHECK,ck_finding_type,finding_type,([finding_type]='Other Safety Issue' OR [finding_type]='Contributing Factor' OR [finding_type]='Cause' OR [finding_type]='Finding')
-inv,Finding,PRIMARY KEY,PK__Finding__A7D52AA49A528FDA,finding_id,
+inv,Finding,PRIMARY KEY,PK__Finding__A7D52AA474D132BB,finding_id,
 inv,Finding,UNIQUE,uq_finding_case_no,"investigation_id, finding_no",
 inv,Finding_Evidence,PRIMARY KEY,pk_finding_evidence,"finding_id, item_id",
+inv,First_Responder_Log,CHECK,ck_resp_cas,casualties_assisted,([casualties_assisted]>=(0))
+inv,First_Responder_Log,CHECK,ck_resp_type,agency_type,([agency_type]='Volunteer' OR [agency_type]='Airport Ops' OR [agency_type]='Military' OR [agency_type]='Local Police' OR [agency_type]='Ambulance' OR [agency_type]='Fire Brigade' OR [agency_type]='ARFF')
+inv,First_Responder_Log,PRIMARY KEY,PK__First_Re__20E25EBDC043D010,responder_log_id,
 inv,ICAO_Submission,CHECK,ck_icao_kind,report_kind,([report_kind]='Final Report' OR [report_kind]='ADREP Data Report' OR [report_kind]='Preliminary' OR [report_kind]='Notification')
 inv,ICAO_Submission,CHECK,ck_icao_status,status,([status]='Acknowledged' OR [status]='Sent' OR [status]='Generated')
-inv,ICAO_Submission,PRIMARY KEY,PK__ICAO_Sub__9B5355950E8007F7,submission_id,
+inv,ICAO_Submission,PRIMARY KEY,PK__ICAO_Sub__9B5355952FEE0517,submission_id,
 inv,IIC_History,CHECK,ck_iic_history_dates,,([to_date] IS NULL OR [to_date]>=[from_date])
 inv,IIC_History,PRIMARY KEY,pk_iic_history,iic_history_id,
 inv,IIC_History,UNIQUE FILTERED INDEX,ux_one_current_iic,investigation_id,([to_date] IS NULL)
+inv,Judicial_Waiver,CHECK,ck_waiver_status,status,([status]='Revoked' OR [status]='Denied' OR [status]='Approved' OR [status]='Requested')
+inv,Judicial_Waiver,CHECK,ck_waiver_target,,([item_id] IS NOT NULL OR [statement_id] IS NOT NULL)
+inv,Judicial_Waiver,PRIMARY KEY,pk_judicial_waiver,waiver_id,
+inv,Police_Judicial_Coordination,CHECK,ck_pcoord_type,coord_type,([coord_type]='Factual Evidence Sharing' OR [coord_type]='Parallel Inquiry Notice' OR [coord_type]='Victim ID / Coroner' OR [coord_type]='Forensic Factual Exchange' OR [coord_type]='Scene Security')
+inv,Police_Judicial_Coordination,PRIMARY KEY,pk_police_coord,coord_id,
 inv,Recommendation_Response,CHECK,ck_rec_response_assessment,assessment,([assessment]='Awaiting Info' OR [assessment]='Inadequate' OR [assessment]='Partly Adequate' OR [assessment]='Adequate')
 inv,Recommendation_Response,PRIMARY KEY,pk_rec_response,response_id,
 inv,Recorder_Readout,CHECK,ck_readout_dur,duration_minutes,([duration_minutes] IS NULL OR [duration_minutes]>=(0))
 inv,Recorder_Readout,CHECK,ck_readout_params,parameters_recovered,([parameters_recovered] IS NULL OR [parameters_recovered]>=(0))
 inv,Recorder_Readout,CHECK,ck_readout_result,result,([result]='Failed' OR [result]='Partial' OR [result]='Successful')
-inv,Recorder_Readout,PRIMARY KEY,PK__Recorder__41283FA3A730EA4A,readout_id,
+inv,Recorder_Readout,PRIMARY KEY,PK__Recorder__41283FA3D6D17367,readout_id,
 inv,Report,CHECK,ck_report_published_at,,([status]<>'Published' OR [published_at] IS NOT NULL)
 inv,Report,CHECK,ck_report_status,status,([status]='Withdrawn' OR [status]='Published' OR [status]='In Consultation' OR [status]='Draft')
 inv,Report,CHECK,ck_report_type,report_type,([report_type]='Final' OR [report_type]='Draft Final' OR [report_type]='Interim Statement' OR [report_type]='Preliminary')
@@ -128,33 +154,41 @@ inv,Report,PRIMARY KEY,pk_report,report_id,
 inv,Report,UNIQUE,uq_report_case_type_ver,"investigation_id, report_type, version_no",
 inv,Report,UNIQUE FILTERED INDEX,ux_one_final_published,investigation_id,([report_type]='Final' AND [status]='Published')
 inv,Report_Comment,CHECK,ck_comment_decision,decision,([decision]='Not Accepted - Appended' OR [decision]='Partly Accepted' OR [decision]='Accepted' OR [decision]='Pending')
+inv,Report_Comment,CHECK,ck_comment_page_pos,page_no,([page_no] IS NULL OR [page_no]>(0))
 inv,Report_Comment,PRIMARY KEY,pk_report_comment,comment_id,
+inv,Scene_Assessment,CHECK,ck_scene_dist,wreckage_distribution,([wreckage_distribution]='Intact' OR [wreckage_distribution]='Submerged' OR [wreckage_distribution]='Scattered' OR [wreckage_distribution]='Linear Trail' OR [wreckage_distribution]='Compact')
+inv,Scene_Assessment,CHECK,ck_scene_radius,perimeter_radius_m,([perimeter_radius_m] IS NULL OR [perimeter_radius_m]>=(0))
+inv,Scene_Assessment,PRIMARY KEY,PK__Scene_As__B5624CE30CE81179,scene_id,
+inv,Scene_Assessment,UNIQUE,uq_scene_inv,investigation_id,
 inv,State_Notification,CHECK,ck_state_notif_ack,,([acknowledged_at_utc] IS NULL OR [sent_at_utc] IS NOT NULL AND [acknowledged_at_utc]>=[sent_at_utc])
 inv,State_Notification,CHECK,ck_state_notif_as,notified_as,([notified_as]='State of Citizens' OR [notified_as]='ICAO' OR [notified_as]='State of Manufacture' OR [notified_as]='State of Design' OR [notified_as]='State of Operator' OR [notified_as]='State of Registry')
 inv,State_Notification,CHECK,ck_state_notif_method,method,([method] IS NULL OR ([method]='Letter' OR [method]='Phone' OR [method]='Portal' OR [method]='Diplomatic' OR [method]='Email' OR [method]='AFTN'))
 inv,State_Notification,PRIMARY KEY,pk_state_notification,notice_id,
 inv,State_Notification,UNIQUE,uq_state_notification,"investigation_id, org_id, notified_as",
+inv,Witness_Statement,CHECK,ck_witness_role,witness_role,([witness_role]='Ground Staff' OR [witness_role]='First Responder' OR [witness_role]='ATC Controller' OR [witness_role]='Flight Crew' OR [witness_role]='Cabin Crew' OR [witness_role]='Passenger Survivor' OR [witness_role]='Ground Eyewitness')
+inv,Witness_Statement,PRIMARY KEY,PK__Witness___7BE2B338F22F0C20,statement_id,
+inv,Witness_Statement,UNIQUE,uq_witness_case_code,"investigation_id, witness_code",
 occ,Occurrence_Notification,CHECK,ck_notif_channel,channel,([channel]='Media' OR [channel]='ATC' OR [channel]='Portal' OR [channel]='Email' OR [channel]='Phone')
 occ,Occurrence_Notification,CHECK,ck_notif_fat,fatalities_reported,([fatalities_reported]>=(0))
 occ,Occurrence_Notification,CHECK,ck_notif_lat,latitude,([latitude] IS NULL OR [latitude]>=(-90) AND [latitude]<=(90))
 occ,Occurrence_Notification,CHECK,ck_notif_lon,longitude,([longitude] IS NULL OR [longitude]>=(-180) AND [longitude]<=(180))
 occ,Occurrence_Notification,CHECK,ck_notif_pax,persons_on_board,([persons_on_board] IS NULL OR [persons_on_board]>=(0))
 occ,Occurrence_Notification,CHECK,ck_notif_status,triage_status,([triage_status]='Rejected' OR [triage_status]='Duplicate' OR [triage_status]='Triaged' OR [triage_status]='Received')
-occ,Occurrence_Notification,PRIMARY KEY,PK__Occurren__CDF18E6CBB113061,notif_id,
+occ,Occurrence_Notification,PRIMARY KEY,PK__Occurren__CDF18E6C17ED271C,notif_id,
 ref,Case_Stage,CHECK,ck_case_stage_sla,sla_days,([sla_days] IS NULL OR [sla_days]>(0))
 ref,Case_Stage,PRIMARY KEY,pk_case_stage,stage_code,
 ref,Case_Stage,UNIQUE FILTERED INDEX,ux_case_stage_order,stage_order,([stage_order] IS NOT NULL)
-ref,Occurrence_Category,PRIMARY KEY,PK__Occurren__BC9D1E7D0FB34CDB,category_code,
+ref,Occurrence_Category,PRIMARY KEY,PK__Occurren__BC9D1E7D13683A06,category_code,
 ref,Organization,CHECK,ck_org_type,org_type,([org_type]='Other' OR [org_type]='Court' OR [org_type]='Airport' OR [org_type]='ANSP' OR [org_type]='Manufacturer' OR [org_type]='Operator' OR [org_type]='Regulator' OR [org_type]='InvestigationBody' OR [org_type]='ICAO')
-ref,Organization,PRIMARY KEY,PK__Organiza__F6AD8012628D9AB7,org_id,
+ref,Organization,PRIMARY KEY,PK__Organiza__F6AD80123D4C3E15,org_id,
 ref,Organization,UNIQUE,uq_org_short_name,short_name,
 ref,Organization,UNIQUE FILTERED INDEX,ux_org_airline,airline_id,([airline_id] IS NOT NULL)
 ref,Rule_Setting,CHECK,ck_rule_value_pos,value_int,([value_int]>(0))
-ref,Rule_Setting,PRIMARY KEY,PK__Rule_Set__5DA4F7EE1684A9F4,rule_code,
+ref,Rule_Setting,PRIMARY KEY,PK__Rule_Set__5DA4F7EE7AF882C5,rule_code,
 ref,Stage_Transition,CHECK,ck_transition_not_same,,([from_stage]<>[to_stage])
 ref,Stage_Transition,CHECK,ck_transition_role,allowed_role,([allowed_role]='Officer' OR [allowed_role]='Investigator' OR [allowed_role]='Admin')
 ref,Stage_Transition,PRIMARY KEY,pk_stage_transition,"from_stage, to_stage",
 ref,State,CHECK,ck_state_iso2,iso2,([iso2] like '[A-Z][A-Z]')
-ref,State,PRIMARY KEY,PK__State__81A474171C09DD44,state_id,
+ref,State,PRIMARY KEY,PK__State__81A474173763C1F4,state_id,
 ref,State,UNIQUE,uq_state_iso2,iso2,
 ref,State,UNIQUE,uq_state_name,name,

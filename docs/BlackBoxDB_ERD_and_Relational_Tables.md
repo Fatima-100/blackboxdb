@@ -443,3 +443,55 @@ Phase 2 models a full **ICAO Annex 13 National Investigation Authority** (such a
 
 - **`pub.v_published_reports`:** Public catalogue exposing ONLY `status = 'Published'` reports of types `Preliminary`, `Interim Statement`, and `Final` (never Drafts, Consultation versions, CVR records, or personal names).
 - **`pub.v_public_statistics`:** Aggregate occurrence statistics by `occurrence_year`, `occurrence_class`, `category_code`, and `flight_scope` (`dbo.fn_FlightScopeAll()`), safe for `GRANT SELECT ON SCHEMA::pub TO [role_public]`.
+
+---
+
+## 4. Phase 3 Upgrade — Multi-Schema ERD v3 & Data Dictionary (64 Tables Across `dbo`, `ref`, `occ`, `inv` + 3 `pub` Views)
+
+Phase 3 closes the remaining ICAO Annex 13 & Doc 9998 operational gaps: on-scene accident assessment, first-responder logs, anonymised witness interviews, multi-aircraft M:N & CICTT event chains, 4x4 Injury Matrix sync, two-person custody sign-off, the **§5.10 / §5.12 Police & Judicial Coordination Wall** (`PoliceLiaison`), formal **§5.13 Case Reopening**, **§6.8 Urgent 14-day Safety Recommendations**, **§5.1 Delegation**, **§5.27 State of Citizens** auto-notification, **§6.3 Appended Consultation Comments Annex**, and **Doc 9998 Family Briefings (Rule R20 / `50453`)**.
+
+![BlackBoxDB Phase 3 Multi-Schema ERD v3](BlackBoxDB_ERD_v3.png)
+
+> Live machine-generated data dictionary files (`docs/columns.csv` — **500** columns across **64** tables, `docs/relationships.csv` — **111** foreign keys, `docs/constraints.csv` — **193** constraints) are regenerated via `python tools/export_facts_b2.py`.
+
+---
+
+### 4.1 Altered Tables in Phase 3
+
+| Table | Added Columns / Constraint Changes | Why These Changes |
+|---|---|---|
+| `inv.Custody_Transfer` *(A30)* | `receipt_status ('Pending'|'Confirmed')`, `initiated_by_user_id`, `confirmed_by_user_id`, `confirmed_at_utc DATETIME2`, `seal_verified BIT` | Two-person custody integrity (**Rule R15 / 50402**): receiver cannot be the initiating user. |
+| `dbo.Users` *(B25)* | `ck_users_role` + `ck_users_org` extended with `'PoliceLiaison'` (requires `org_id`) | Allows external judicial/police liaison accounts (`police_liaison -> PK-COURT`) under strict §5.12 isolation. |
+| `dbo.Safety_Recommendation` *(B27)* | `is_urgent BIT NOT NULL DEFAULT 0`, `issued_stage VARCHAR(16) NULL` + `URGENT_REC_DAYS = 14` in `ref.Rule_Setting` | Urgent §6.8 safety recommendations carry a 14-day SLA instead of standard 90 days (**Rule R19 / 50452**). |
+| `dbo.Investigation` *(B28)* | `delegated_from_state_id INT NULL REFERENCES ref.State(state_id)` | Preserves originating State when a §5.1 Full delegation updates `investigating_org_id`. |
+| `inv.Report_Comment` *(B29)* | `section_ref VARCHAR(40)`, `page_no INT CHECK (>0)`, `authority_response NVARCHAR(1000)` | Enables §6.3 section/page consultation redlines and `inv.v_report_consultation_annex` export. |
+
+---
+
+### 4.2 New Phase 3 Tables (12 Tables: 3 `dbo` + 9 `inv`) & 1 `pub` View
+
+#### Schema `dbo` — Multi-Aircraft, Event Chains & Injury Matrix (3 Tables — Total 34 `dbo`)
+
+| # | Table | Key Columns & Datatypes | Constraints / Triggers |
+|---|---|---|---|
+| 53 | `dbo.Incident_Aircraft` | `(incident_id, aircraft_id) PK`, `aircraft_role VARCHAR(20)`, `damage_level VARCHAR(25)`, `flight_id INT NULL` | FKs -> `Incident`, `Aircraft`, `Flight`; supports mid-air collisions & runway incursions. |
+| 54 | `dbo.Incident_Category` | `(incident_id, category_code) PK`, `sequence_no TINYINT`, `notes NVARCHAR(200)` | Ordered CICTT event chain (`ARC -> SCF-PP`, backfilled across occurrences). |
+| 55 | `dbo.Incident_Injury_Matrix` | `(incident_id, person_group) PK`, `fatal_count INT`, `serious_count INT`, `minor_count INT`, `none_count INT` | `trg_injury_matrix_sync` syncs `Incident` totals & enforces **Rule R16 (`50403`)**. |
+
+#### Schema `inv` — Scene, Witness, Judicial Wall, Reopening, Delegation, Citizens & Family (9 Tables — Total 23 `inv`)
+
+| # | Table | Key Columns & Datatypes | Constraints / Triggers / Rules |
+|---|---|---|---|
+| 56 | `inv.Scene_Assessment` | `scene_id INT PK`, `investigation_id INT UQ`, `arrived_at_utc DATETIME2`, `perimeter_secured_by`, `perimeter_radius_m INT`, `wreckage_distribution`, `post_impact_fire BIT`, `assessed_by` | 1:0..1 on-scene initial record (`sp_SaveSceneAssessment`). |
+| 57 | `inv.First_Responder_Log` | `responder_log_id INT PK`, `investigation_id INT`, `agency_name`, `agency_type ('ARFF'|'Police'|'Medical'|'Military'|'CoastGuard')`, `notified_at_utc`, `arrived_at_utc`, `response_minutes AS DATEDIFF(MINUTE, notified, arrived)` | `trg_responder_time_check` blocks `arrived < notified` or before occurrence (**Rule R14 / 50401**). |
+| 58 | `inv.Witness_Statement` | `statement_id INT PK`, `investigation_id INT`, `witness_code ('W-01'...)`, `witness_role`, `vantage_location`, `what_seen_heard`, `corroborated_by_item_id INT NULL`, `is_protected BIT DEFAULT 1` | Same-case evidence check (**Rule R13 / 50400**); anonymised via `inv.v_witness_anonymised`. |
+| 59 | `inv.Police_Judicial_Coordination` | `coord_id INT PK`, `investigation_id INT`, `authority_org_id INT`, `case_ref_no`, `coord_type`, `factual_summary NVARCHAR(MAX)`, `exchanged_at_utc DATETIME2(0)`, `is_non_blame_verified BIT` | Non-blame factual channel (§5.10); scopes `PoliceLiaison` visibility in `fn_UserCanSeeCase`. |
+| 60 | `inv.Judicial_Waiver` | `waiver_id INT PK`, `investigation_id INT`, `item_id INT NULL`, `statement_id INT NULL`, `requesting_org_id INT`, `court_order_ref`, `balancing_test_summary`, `status ('Requested'|'Approved'|'Denied'|'Revoked')`, `expires_at_utc` | Filtered `ix_waiver_active`; Admin-only decision (**Rule R17 / 50450**); queried by `inv.fn_HasJudicialWaiver` & `sp_GetEvidenceItem`. |
+| 61 | `inv.Case_Reopen_Log` | `reopen_id INT PK`, `investigation_id INT`, `reopened_at_utc DATETIME2(0)`, `reopened_by`, `reason NVARCHAR(1000)`, `reopen_to_stage DEFAULT 'ANALYSIS'` | **Rule R18 (`50451`)**: Admin-only reopen from `CLOSED` via `sp_ReopenCase` + `CLOSED -> ANALYSIS` transition. |
+| 62 | `inv.Case_Delegation` | `delegation_id INT PK`, `investigation_id INT`, `from_state_id`, `to_org_id`, `delegation_scope ('Full'|'Partial - Recorders'|'Partial - Wreckage')`, `delegated_at_utc`, `accepted_at_utc` | Annex 13 §5.1 delegation via `inv.sp_DelegateCase`; updates `investigating_org_id` on Full delegation. |
+| 63 | `inv.Citizen_Involvement` | `(investigation_id, state_id) PK`, `fatalities INT`, `serious_injuries INT` | Annex 13 §5.27; feeds 6th UNION ALL branch (`'State of Citizens'`) in `inv.v_who_must_be_notified`. |
+| 64 | `inv.Family_Briefing` | `briefing_id INT PK`, `investigation_id INT`, `briefing_type ('Initial Contact'|'Preliminary Briefing'|'Interim Update'|'Pre-Release Final Briefing')`, `briefed_at_utc`, `conducted_by`, `families_notified_count INT` | ICAO Doc 9998; `inv.sp_PublishFinalReport` enforces `'Pre-Release Final Briefing'` on fatal cases (**Rule R20 / 50453**). |
+
+#### Schema `pub` — Additional Public View (Total 3 `pub` Views)
+
+- **`pub.v_public_injury_matrix`:** Aggregate Annex 13 injury breakdown (`occurrence_year`, `person_group`, `total_fatal`, `total_serious`, `total_minor`, `total_uninjured`) with zero personal identifiers, granted to `role_public`.

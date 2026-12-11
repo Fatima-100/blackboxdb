@@ -125,6 +125,15 @@ dbo,Incident,22,state_of_occurrence_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_T
 dbo,Incident,23,notif_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 dbo,Incident,24,triage_decision,varchar(16),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 dbo,Incident,25,triage_reason,varchar(300),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+dbo,Incident_Aircraft,1,incident_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+dbo,Incident_Aircraft,2,aircraft_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+dbo,Incident_Aircraft,3,flight_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+dbo,Incident_Aircraft,4,aircraft_role,varchar(20),NOT NULL,False,False,,('Primary'),0,0,NON_TEMPORAL_TABLE
+dbo,Incident_Aircraft,5,damage_level,varchar(20),NOT NULL,False,False,,('Minor'),0,0,NON_TEMPORAL_TABLE
+dbo,Incident_Category,1,incident_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+dbo,Incident_Category,2,category_code,varchar(8),NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+dbo,Incident_Category,3,sequence_no,tinyint,NOT NULL,False,False,,,1,0,NON_TEMPORAL_TABLE
+dbo,Incident_Category,4,notes,varchar(250),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 dbo,Incident_Cause,1,incident_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
 dbo,Incident_Cause,2,cause_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
 dbo,Incident_Cause,3,is_primary,bit,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
@@ -132,6 +141,12 @@ dbo,Incident_Crew,1,incident_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABL
 dbo,Incident_Crew,2,crew_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
 dbo,Incident_Crew,3,role_on_flight,varchar(40),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 dbo,Incident_Crew,4,injury_status,varchar(10),NOT NULL,False,False,,('None'),0,0,NON_TEMPORAL_TABLE
+dbo,Incident_Injury_Matrix,1,incident_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+dbo,Incident_Injury_Matrix,2,person_group,varchar(30),NOT NULL,False,False,,,1,0,NON_TEMPORAL_TABLE
+dbo,Incident_Injury_Matrix,3,fatal_count,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+dbo,Incident_Injury_Matrix,4,serious_count,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+dbo,Incident_Injury_Matrix,5,minor_count,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+dbo,Incident_Injury_Matrix,6,none_count,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
 dbo,Incident_Summary,1,summary_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 dbo,Incident_Summary,2,incident_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 dbo,Incident_Summary,3,summary_text,varchar(MAX),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
@@ -220,6 +235,8 @@ dbo,Safety_Recommendation,12,created_by,varchar(100),NULL,False,False,,(suser_sn
 dbo,Safety_Recommendation,13,row_ver,timestamp,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 dbo,Safety_Recommendation,14,rec_number,varchar(20),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 dbo,Safety_Recommendation,15,addressee_org_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+dbo,Safety_Recommendation,16,is_urgent,bit,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+dbo,Safety_Recommendation,17,issued_stage,varchar(16),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 dbo,Users,1,user_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 dbo,Users,2,username,varchar(50),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 dbo,Users,3,full_name,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
@@ -250,6 +267,14 @@ inv,Access_Log,5,action,varchar(16),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABL
 inv,Access_Log,6,accessed_at,datetime2(7),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
 inv,Access_Log,7,allowed,bit,NOT NULL,False,False,,((1)),0,0,NON_TEMPORAL_TABLE
 inv,Access_Log,8,notes,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Case_Delegation,1,delegation_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+inv,Case_Delegation,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Case_Delegation,3,from_state_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Case_Delegation,4,to_org_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Case_Delegation,5,delegation_scope,varchar(30),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Case_Delegation,6,delegated_at_utc,datetime2(0),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
+inv,Case_Delegation,7,accepted_at_utc,datetime2(0),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Case_Delegation,8,notes,nvarchar(500),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,Case_Participant,1,participant_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 inv,Case_Participant,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,Case_Participant,3,org_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
@@ -258,6 +283,12 @@ inv,Case_Participant,5,person_name,varchar(100),NOT NULL,False,False,,,0,0,NON_T
 inv,Case_Participant,6,appointed_at_utc,datetime2(0),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
 inv,Case_Participant,7,parent_participant_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,Case_Participant,8,user_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Case_Reopen_Log,1,reopen_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+inv,Case_Reopen_Log,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Case_Reopen_Log,3,reopened_at_utc,datetime2(0),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
+inv,Case_Reopen_Log,4,reopened_by,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Case_Reopen_Log,5,reason,nvarchar(1000),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Case_Reopen_Log,6,reopen_to_stage,varchar(16),NOT NULL,False,False,,('ANALYSIS'),0,1,NON_TEMPORAL_TABLE
 inv,Case_Stage_History,1,history_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 inv,Case_Stage_History,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,Case_Stage_History,3,from_stage,varchar(16),NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
@@ -265,6 +296,10 @@ inv,Case_Stage_History,4,to_stage,varchar(16),NOT NULL,False,False,,,0,1,NON_TEM
 inv,Case_Stage_History,5,changed_at,datetime2(0),NOT NULL,False,False,,(sysdatetime()),0,0,NON_TEMPORAL_TABLE
 inv,Case_Stage_History,6,changed_by,varchar(100),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,Case_Stage_History,7,note,varchar(300),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Citizen_Involvement,1,investigation_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+inv,Citizen_Involvement,2,state_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+inv,Citizen_Involvement,3,fatalities,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+inv,Citizen_Involvement,4,serious_injuries,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
 inv,Custody_Transfer,1,transfer_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 inv,Custody_Transfer,2,item_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,Custody_Transfer,3,from_org_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
@@ -276,6 +311,11 @@ inv,Custody_Transfer,8,purpose,varchar(20),NOT NULL,False,False,,,0,0,NON_TEMPOR
 inv,Custody_Transfer,9,seal_no,varchar(60),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,Custody_Transfer,10,handed_by,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,Custody_Transfer,11,received_by,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Custody_Transfer,12,receipt_status,varchar(16),NOT NULL,False,False,,('Confirmed'),0,0,NON_TEMPORAL_TABLE
+inv,Custody_Transfer,13,initiated_by_user_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Custody_Transfer,14,confirmed_by_user_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Custody_Transfer,15,confirmed_at_utc,datetime2(7),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Custody_Transfer,16,seal_verified,bit,NOT NULL,False,False,,((1)),0,0,NON_TEMPORAL_TABLE
 inv,Evidence_Item,1,item_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 inv,Evidence_Item,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,Evidence_Item,3,item_code,varchar(32),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
@@ -288,6 +328,13 @@ inv,Evidence_Item,9,current_location,varchar(200),NOT NULL,False,False,,,0,0,NON
 inv,Evidence_Item,10,is_protected,bit,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
 inv,Evidence_Item,11,sha256,binary(32),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,Evidence_Item,12,file_path,varchar(300),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Family_Briefing,1,briefing_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+inv,Family_Briefing,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Family_Briefing,3,briefing_type,varchar(40),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Family_Briefing,4,briefed_at_utc,datetime2(0),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
+inv,Family_Briefing,5,conducted_by,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Family_Briefing,6,families_notified_count,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+inv,Family_Briefing,7,notes,nvarchar(500),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,Finding,1,finding_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 inv,Finding,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,Finding,3,finding_type,varchar(30),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
@@ -296,6 +343,15 @@ inv,Finding,5,text,nvarchar(1000),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,Finding,6,cause_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,Finding_Evidence,1,finding_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
 inv,Finding_Evidence,2,item_id,int,NOT NULL,False,False,,,1,1,NON_TEMPORAL_TABLE
+inv,First_Responder_Log,1,responder_log_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+inv,First_Responder_Log,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,First_Responder_Log,3,agency_name,varchar(120),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,First_Responder_Log,4,agency_type,varchar(30),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,First_Responder_Log,5,notified_at_utc,datetime2(7),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,First_Responder_Log,6,arrived_at_utc,datetime2(7),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,First_Responder_Log,7,response_minutes,int,NULL,False,True,"(datediff(minute,[notified_at_utc],[arrived_at_utc]))",,0,0,NON_TEMPORAL_TABLE
+inv,First_Responder_Log,8,actions_taken,nvarchar(1000),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,First_Responder_Log,9,casualties_assisted,int,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
 inv,ICAO_Submission,1,submission_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 inv,ICAO_Submission,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,ICAO_Submission,3,report_kind,varchar(30),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
@@ -311,6 +367,26 @@ inv,IIC_History,3,investigator_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TA
 inv,IIC_History,4,from_date,date,NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,IIC_History,5,to_date,date,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,IIC_History,6,reason,varchar(200),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,1,waiver_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,3,item_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,4,statement_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,5,requesting_org_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,6,court_order_ref,varchar(80),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,7,balancing_test_summary,nvarchar(1000),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,8,status,varchar(16),NOT NULL,False,False,,('Requested'),0,0,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,9,decided_by,varchar(100),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,10,decided_at_utc,datetime2(0),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Judicial_Waiver,11,expires_at_utc,datetime2(0),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Police_Judicial_Coordination,1,coord_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+inv,Police_Judicial_Coordination,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Police_Judicial_Coordination,3,authority_org_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Police_Judicial_Coordination,4,case_ref_no,varchar(60),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Police_Judicial_Coordination,5,coord_type,varchar(40),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Police_Judicial_Coordination,6,factual_summary,nvarchar(MAX),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Police_Judicial_Coordination,7,exchanged_at_utc,datetime2(0),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
+inv,Police_Judicial_Coordination,8,logged_by,varchar(100),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Police_Judicial_Coordination,9,is_non_blame_verified,bit,NOT NULL,False,False,,((1)),0,0,NON_TEMPORAL_TABLE
 inv,Recommendation_Response,1,response_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 inv,Recommendation_Response,2,rec_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,Recommendation_Response,3,received_at,datetime2(0),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
@@ -344,6 +420,21 @@ inv,Report_Comment,5,comment_text,nvarchar(2000),NOT NULL,False,False,,,0,0,NON_
 inv,Report_Comment,6,decision,varchar(30),NOT NULL,False,False,,('Pending'),0,0,NON_TEMPORAL_TABLE
 inv,Report_Comment,7,decided_by,varchar(100),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,Report_Comment,8,decided_at,datetime2(0),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Report_Comment,9,section_ref,varchar(40),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Report_Comment,10,page_no,int,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Report_Comment,11,authority_response,nvarchar(1000),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,1,scene_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,3,arrived_at_utc,datetime2(7),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,4,perimeter_secured_by,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,5,perimeter_radius_m,int,NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,6,wreckage_distribution,varchar(30),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,7,post_impact_fire,bit,NOT NULL,False,False,,((0)),0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,8,ground_damage_summary,nvarchar(1000),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,9,hazards_noted,nvarchar(500),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,10,initial_observations,nvarchar(MAX),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,11,assessed_by,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Scene_Assessment,12,recorded_at_utc,datetime2(7),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
 inv,State_Notification,1,notice_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 inv,State_Notification,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
 inv,State_Notification,3,org_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
@@ -351,6 +442,18 @@ inv,State_Notification,4,notified_as,varchar(25),NOT NULL,False,False,,,0,0,NON_
 inv,State_Notification,5,sent_at_utc,datetime2(0),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,State_Notification,6,acknowledged_at_utc,datetime2(0),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
 inv,State_Notification,7,method,varchar(20),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,1,statement_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,2,investigation_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Witness_Statement,3,witness_code,varchar(20),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,4,witness_role,varchar(30),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,5,vantage_location,varchar(200),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,6,observed_at_utc,datetime2(7),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,7,what_seen_heard,nvarchar(MAX),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,8,actions_taken,nvarchar(500),NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,9,corroborated_by_item_id,int,NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
+inv,Witness_Statement,10,is_protected,bit,NOT NULL,False,False,,((1)),0,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,11,interviewed_by,varchar(100),NOT NULL,False,False,,,0,0,NON_TEMPORAL_TABLE
+inv,Witness_Statement,12,interviewed_at_utc,datetime2(7),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
 occ,Occurrence_Notification,1,notif_id,int,NOT NULL,True,False,,,1,0,NON_TEMPORAL_TABLE
 occ,Occurrence_Notification,2,received_at,datetime2(7),NOT NULL,False,False,,(sysutcdatetime()),0,0,NON_TEMPORAL_TABLE
 occ,Occurrence_Notification,3,reported_by_org_id,int,NOT NULL,False,False,,,0,1,NON_TEMPORAL_TABLE
