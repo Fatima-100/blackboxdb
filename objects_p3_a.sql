@@ -734,3 +734,36 @@ BEGIN
     SET @submission_id = CAST(SCOPE_IDENTITY() AS INT);
 END
 GO
+
+/* ============================================================================
+   PERFORMANCE INDEXES (SQL Server Express Memory-Grant Tuning)
+   ============================================================================ */
+
+-- What: covering index on dbo.Investigation by current_stage and start_date.
+-- Why:  accelerates inv.v_case_board and /cases stage filtering across 8,000+ rows without large memory grants.
+-- Who:  Member A (P3 Performance Polish)
+IF COL_LENGTH(N'dbo.Investigation', N'current_stage') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM sys.indexes
+        WHERE name = N'ix_investigation_stage_start' AND object_id = OBJECT_ID(N'dbo.Investigation')
+   )
+BEGIN
+    CREATE INDEX ix_investigation_stage_start
+        ON dbo.Investigation(current_stage, start_date DESC)
+        INCLUDE (incident_id, case_number, lead_investigator_id, end_date, investigating_org_id);
+END
+GO
+
+-- What: covering index on dbo.Incident for public statistics and Annex 13 class filters.
+-- Why:  eliminates full clustered scans in pub.v_public_statistics, Q49, and /map occurrence_class filtering.
+-- Who:  Member A (P3 Performance Polish)
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+     WHERE name = N'ix_incident_active_date_class' AND object_id = OBJECT_ID(N'dbo.Incident')
+)
+BEGIN
+    CREATE INDEX ix_incident_active_date_class
+        ON dbo.Incident(is_deleted, incident_date DESC, occurrence_class)
+        INCLUDE (category_code, fatalities, injuries, flight_id, airport_id);
+END
+GO
