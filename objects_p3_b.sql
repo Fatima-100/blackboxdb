@@ -461,3 +461,238 @@ GO
 
 PRINT 'objects_p3_b.sql (B25 + B26 + B27) done.';
 GO
+
+/* ============================================================================
+   B28 - INVESTIGATION DELEGATION (§5.1) & STATE OF CITIZENS (§5.27)
+   ============================================================================ */
+
+-- What: delegates an investigation (Full, Partial - Recorders, or Partial - Wreckage) to another body (§5.1).
+-- Why:  logs inv.Case_Delegation and updates Investigation.investigating_org_id + delegated_from_state_id on Full delegation.
+-- Who:  Member B (B28)
+CREATE OR ALTER PROCEDURE inv.sp_DelegateCase
+    @investigation_id INT,
+    @to_org_id        INT,
+    @delegation_scope VARCHAR(30) = 'Full',
+    @notes            NVARCHAR(500) = NULL,
+    @accepted         BIT = 1,
+    @delegation_id    INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @inc_id INT, @cur_org INT, @from_state INT, @occ_state INT;
+
+    BEGIN TRY
+        BEGIN TRAN;
+
+        SELECT @inc_id = incident_id, @cur_org = investigating_org_id
+          FROM dbo.Investigation WITH (UPDLOCK, HOLDLOCK)
+         WHERE investigation_id = @investigation_id;
+
+        IF @inc_id IS NULL
+            THROW 50352, 'Investigation case not found.', 1;
+        IF inv.fn_CaseIsClosed(@investigation_id) = 1
+            THROW 50364, 'Closed case is read-only: cannot delegate a closed case.', 1;
+        IF @delegation_scope NOT IN ('Full', 'Partial - Recorders', 'Partial - Wreckage')
+            THROW 50454, 'Delegation scope must be Full, Partial - Recorders, or Partial - Wreckage.', 1;
+        IF NOT EXISTS (SELECT 1 FROM ref.Organization WHERE org_id = @to_org_id)
+            THROW 50454, 'Target organisation for delegation does not exist.', 1;
+
+        SELECT @from_state = state_id FROM ref.Organization WHERE org_id = @cur_org;
+        IF @from_state IS NULL
+            SELECT @from_state = state_of_occurrence_id FROM dbo.Incident WHERE incident_id = @inc_id;
+        IF @from_state IS NULL
+            SELECT TOP 1 @from_state = state_id FROM ref.State WHERE iso2 = 'PK';
+
+        INSERT INTO inv.Case_Delegation
+            (investigation_id, from_state_id, to_org_id, delegation_scope, accepted_at_utc, notes)
+        VALUES
+            (@investigation_id, @from_state, @to_org_id, @delegation_scope,
+             CASE WHEN @accepted = 1 THEN SYSUTCDATETIME() ELSE NULL END,
+             NULLIF(LTRIM(RTRIM(@notes)), N''));
+        SET @delegation_id = CAST(SCOPE_IDENTITY() AS INT);
+
+        IF @delegation_scope = 'Full'
+        BEGIN
+            UPDATE dbo.Investigation
+               SET investigating_org_id    = @to_org_id,
+                   delegated_from_state_id = COALESCE(delegated_from_state_id, @from_state)
+             WHERE investigation_id = @investigation_id;
+
+            EXEC inv.sp_GenerateStateNotifications @investigation_id = @investigation_id;
+        END
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- What: refresh inv.v_who_must_be_notified to automatically include 'State of Citizens' (Annex 13 §5.27).
+-- Why:  keeps Registry, Operator, Design, Manufacture, and ICAO branches identical while adding foreign States
+--       that suffered fatalities or serious injuries in inv.Citizen_Involvement.
+-- Who:  Member B (B28)
+CREATE OR ALTER VIEW inv.v_who_must_be_notified
+AS
+WITH req AS (
+    -- State of Registry (airline's State investigation body)
+    SELECT v.investigation_id, v.case_number, v.investigating_org_id,
+           ib.org_id, ib.short_name AS org_short_name, ib.name AS org_name,
+           st.name AS state_name,
+           CAST('State of Registry' AS VARCHAR(25)) AS notified_as
+      FROM dbo.Investigation v
+      JOIN dbo.Incident i        ON i.incident_id  = v.incident_id
+      JOIN dbo.Aircraft a        ON a.aircraft_id  = i.aircraft_id
+      JOIN dbo.Airline al        ON al.airline_id  = a.airline_id
+      JOIN ref.State st          ON st.state_id    = al.state_id
+      OUTER APPLY (SELECT TOP 1 o.org_id, o.short_name, o.name
+                     FROM ref.Organization o
+                    WHERE o.org_type = 'InvestigationBody' AND o.state_id = al.state_id
+                    ORDER BY o.org_id) ib
+     WHERE ib.org_id IS NOT NULL
+
+    UNION ALL
+    -- State of Operator (airline's State investigation body)
+    SELECT v.investigation_id, v.case_number, v.investigating_org_id,
+           ib.org_id, ib.short_name, ib.name, st.name,
+           CAST('State of Operator' AS VARCHAR(25))
+      FROM dbo.Investigation v
+      JOIN dbo.Incident i        ON i.incident_id  = v.incident_id
+      JOIN dbo.Aircraft a        ON a.aircraft_id  = i.aircraft_id
+      JOIN dbo.Airline al        ON al.airline_id  = a.airline_id
+      JOIN ref.State st          ON st.state_id    = al.state_id
+      OUTER APPLY (SELECT TOP 1 o.org_id, o.short_name, o.name
+                     FROM ref.Organization o
+                    WHERE o.org_type = 'InvestigationBody' AND o.state_id = al.state_id
+                    ORDER BY o.org_id) ib
+     WHERE ib.org_id IS NOT NULL
+
+    UNION ALL
+    -- State of Design (aircraft type's design organisation's State investigation body)
+    SELECT v.investigation_id, v.case_number, v.investigating_org_id,
+           ib.org_id, ib.short_name, ib.name, st.name,
+           CAST('State of Design' AS VARCHAR(25))
+      FROM dbo.Investigation v
+      JOIN dbo.Incident i        ON i.incident_id  = v.incident_id
+      JOIN dbo.Aircraft a        ON a.aircraft_id  = i.aircraft_id
+      JOIN dbo.Aircraft_Type t   ON t.type_id      = a.type_id
+      JOIN ref.Organization dorg ON dorg.org_id    = t.design_org_id
+      JOIN ref.State st          ON st.state_id    = dorg.state_id
+      OUTER APPLY (SELECT TOP 1 o.org_id, o.short_name, o.name
+                     FROM ref.Organization o
+                    WHERE o.org_type = 'InvestigationBody' AND o.state_id = dorg.state_id
+                    ORDER BY o.org_id) ib
+     WHERE ib.org_id IS NOT NULL
+
+    UNION ALL
+    -- State of Manufacture (aircraft type's manufacturing organisation's State investigation body)
+    SELECT v.investigation_id, v.case_number, v.investigating_org_id,
+           ib.org_id, ib.short_name, ib.name, st.name,
+           CAST('State of Manufacture' AS VARCHAR(25))
+      FROM dbo.Investigation v
+      JOIN dbo.Incident i        ON i.incident_id  = v.incident_id
+      JOIN dbo.Aircraft a        ON a.aircraft_id  = i.aircraft_id
+      JOIN dbo.Aircraft_Type t   ON t.type_id      = a.type_id
+      JOIN ref.Organization morg ON morg.org_id    = t.manufacture_org_id
+      JOIN ref.State st          ON st.state_id    = morg.state_id
+      OUTER APPLY (SELECT TOP 1 o.org_id, o.short_name, o.name
+                     FROM ref.Organization o
+                    WHERE o.org_type = 'InvestigationBody' AND o.state_id = morg.state_id
+                    ORDER BY o.org_id) ib
+     WHERE ib.org_id IS NOT NULL
+
+    UNION ALL
+    -- ICAO (for Accidents / Serious Incidents when aircraft MTOW exceeds ICAO_PRELIM_KG)
+    SELECT v.investigation_id, v.case_number, v.investigating_org_id,
+           icao.org_id, icao.short_name, icao.name, CAST('International' AS VARCHAR(60)),
+           CAST('ICAO' AS VARCHAR(25))
+      FROM dbo.Investigation v
+      JOIN dbo.Incident i        ON i.incident_id  = v.incident_id
+      JOIN dbo.Aircraft a        ON a.aircraft_id  = i.aircraft_id
+      JOIN dbo.Aircraft_Type t   ON t.type_id      = a.type_id
+      JOIN ref.Organization icao ON icao.short_name = 'ICAO'
+     WHERE i.occurrence_class IN ('Accident', 'Serious Incident')
+       AND t.mtow_kg > COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'ICAO_PRELIM_KG'), 2250)
+
+    UNION ALL
+    -- State of Citizens (Annex 13 §5.27: foreign States with fatalities or serious injuries)
+    SELECT v.investigation_id, v.case_number, v.investigating_org_id,
+           ib.org_id, ib.short_name, ib.name, st.name,
+           CAST('State of Citizens' AS VARCHAR(25))
+      FROM inv.Citizen_Involvement ci
+      JOIN dbo.Investigation v ON v.investigation_id = ci.investigation_id
+      JOIN ref.State st        ON st.state_id        = ci.state_id
+      LEFT JOIN ref.Organization inv_org ON inv_org.org_id = v.investigating_org_id
+      OUTER APPLY (SELECT TOP 1 o.org_id, o.short_name, o.name
+                     FROM ref.Organization o
+                    WHERE o.state_id = ci.state_id
+                      AND o.org_type IN ('InvestigationBody', 'Regulator')
+                    ORDER BY CASE o.org_type WHEN 'InvestigationBody' THEN 0 ELSE 1 END, o.org_id) ib
+     WHERE (ci.fatalities > 0 OR ci.serious_injuries > 0)
+       AND ib.org_id IS NOT NULL
+       AND (inv_org.state_id IS NULL OR ci.state_id <> inv_org.state_id)
+)
+SELECT req.investigation_id,
+       req.case_number,
+       req.org_id,
+       req.org_short_name,
+       req.org_name,
+       req.state_name,
+       req.notified_as,
+       CAST(CASE WHEN req.notified_as <> 'ICAO'
+                      AND inv_org.state_id IS NOT NULL
+                      AND tgt_org.state_id = inv_org.state_id THEN 1 ELSE 0 END AS BIT) AS is_same_state,
+       sn.notice_id,
+       sn.sent_at_utc,
+       sn.acknowledged_at_utc,
+       sn.method,
+       CASE
+           WHEN sn.notice_id IS NULL THEN 'Missing'
+           WHEN sn.sent_at_utc IS NULL THEN 'Unsent'
+           ELSE 'Sent'
+       END AS notice_status
+  FROM req
+  JOIN ref.Organization tgt_org ON tgt_org.org_id = req.org_id
+  LEFT JOIN ref.Organization inv_org ON inv_org.org_id = req.investigating_org_id
+  LEFT JOIN inv.State_Notification sn
+         ON sn.investigation_id = req.investigation_id
+        AND sn.org_id           = req.org_id
+        AND sn.notified_as      = req.notified_as;
+GO
+
+-- What: records passenger/victim nationalities (§5.27) and auto-generates required 'State of Citizens' notices.
+-- Why:  validates non-negative counts (50454) and immediately runs sp_GenerateStateNotifications so Experts can be appointed.
+-- Who:  Member B (B28)
+CREATE OR ALTER PROCEDURE inv.sp_RecordCitizenInvolvement
+    @investigation_id INT,
+    @state_id         INT,
+    @fatalities       INT = 0,
+    @serious_injuries INT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM dbo.Investigation WHERE investigation_id = @investigation_id)
+        THROW 50352, 'Investigation case not found.', 1;
+    IF inv.fn_CaseIsClosed(@investigation_id) = 1
+        THROW 50364, 'Closed case is read-only: citizen involvement cannot be modified.', 1;
+    IF NOT EXISTS (SELECT 1 FROM ref.State WHERE state_id = @state_id)
+        THROW 50454, 'Citizen State does not exist.', 1;
+    IF ISNULL(@fatalities, 0) < 0 OR ISNULL(@serious_injuries, 0) < 0
+        THROW 50454, 'Citizen fatality and injury counts cannot be negative.', 1;
+
+    MERGE inv.Citizen_Involvement AS t
+    USING (SELECT @investigation_id AS investigation_id, @state_id AS state_id) AS s
+       ON t.investigation_id = s.investigation_id AND t.state_id = s.state_id
+    WHEN MATCHED THEN UPDATE SET fatalities = @fatalities, serious_injuries = @serious_injuries
+    WHEN NOT MATCHED THEN INSERT (investigation_id, state_id, fatalities, serious_injuries)
+                          VALUES (@investigation_id, @state_id, @fatalities, @serious_injuries);
+
+    EXEC inv.sp_GenerateStateNotifications @investigation_id = @investigation_id;
+END;
+GO
+
+PRINT 'objects_p3_b.sql (B25 + B26 + B27 + B28) done.';
+GO

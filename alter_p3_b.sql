@@ -83,3 +83,17 @@ GO
 
 PRINT 'alter_p3_b.sql (B25 + B27) done.';
 GO
+
+/* ---------- B28: Investigation.delegated_from_state_id ---------- */
+
+-- What: store originating State on dbo.Investigation when an Annex 13 §5.1 Full delegation transfers authority.
+-- Why:  preserves which State originally held responsibility alongside the current investigating_org_id.
+-- Who:  Member B (B28)
+IF COL_LENGTH(N'dbo.Investigation', N'delegated_from_state_id') IS NULL
+    ALTER TABLE dbo.Investigation
+        ADD delegated_from_state_id INT NULL
+            CONSTRAINT fk_inv_deleg_state REFERENCES ref.State(state_id);
+GO
+
+PRINT 'alter_p3_b.sql (B25 + B27 + B28) done.';
+GO

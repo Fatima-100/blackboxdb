@@ -166,3 +166,102 @@
     </div>
   </div>
 </div>
+
+<div class="row g-4 mt-1">
+  {# ---- 3. Annex 13 §5.1 Investigation Delegation ---- #}
+  <div class="col-lg-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>Investigation Delegation (&sect;5.1 Hand-off)</b>
+        <span class="badge bg-dark">{{ delegations|length }}</span>
+      </div>
+      <div class="card-body small">
+        <table class="table table-sm mb-3">
+          <thead class="table-light"><tr><th>From State</th><th>To Organisation</th><th>Scope</th><th>Notes</th></tr></thead>
+          <tbody>
+          {% for d in delegations %}
+            <tr>
+              <td>{{ d.from_state_name }} (<code>{{ d.from_iso2 }}</code>)</td>
+              <td><b>{{ d.to_org_short }}</b> &mdash; {{ d.to_org_name }}</td>
+              <td><span class="badge bg-info text-dark">{{ d.delegation_scope }}</span></td>
+              <td>{{ d.notes or '-' }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" class="text-muted">No delegation recorded for this case.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% if role == 'Admin' %}
+        <form method="post" action="/case/{{ inv_id }}/legal/delegate" class="border-top pt-3 row g-2">
+          <div class="col-md-6">
+            <select name="to_org_id" class="form-select form-select-sm" required>
+              {% for ob in inv_bodies %}
+              <option value="{{ ob.org_id }}">{{ ob.short_name }} &mdash; {{ ob.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <select name="delegation_scope" class="form-select form-select-sm">
+              <option value="Full">Full Investigation</option>
+              <option value="Partial - Recorders">Partial - Recorders</option>
+              <option value="Partial - Wreckage">Partial - Wreckage</option>
+            </select>
+          </div>
+          <div class="col-9">
+            <input name="notes" class="form-control form-control-sm" placeholder="Bilateral delegation notes (optional)">
+          </div>
+          <div class="col-3">
+            <button class="btn btn-sm btn-outline-dark w-100">Delegate</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {# ---- 4. Annex 13 §5.27 State of Citizens ---- #}
+  <div class="col-lg-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>State of Citizens Involvement (&sect;5.27)</b>
+        <span class="badge bg-primary">{{ citizens|length }}</span>
+      </div>
+      <div class="card-body small">
+        <table class="table table-sm mb-3">
+          <thead class="table-light"><tr><th>State</th><th>Fatalities</th><th>Serious Injuries</th></tr></thead>
+          <tbody>
+          {% for ci in citizens %}
+            <tr>
+              <td><b>{{ ci.state_name }}</b> (<code>{{ ci.iso2 }}</code>)</td>
+              <td>{{ ci.fatalities }}</td>
+              <td>{{ ci.serious_injuries }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" class="text-muted">No foreign citizen involvement recorded yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% if can_record_citizens %}
+        <form method="post" action="/case/{{ inv_id }}/legal/citizens" class="border-top pt-3 row g-2">
+          <div class="col-md-6">
+            <select name="state_id" class="form-select form-select-sm" required>
+              {% for st in all_states %}
+              <option value="{{ st.state_id }}">{{ st.name }} ({{ st.iso2 }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-2">
+            <input type="number" min="0" name="fatalities" class="form-control form-control-sm" placeholder="Fatal" value="0">
+          </div>
+          <div class="col-md-2">
+            <input type="number" min="0" name="serious_injuries" class="form-control form-control-sm" placeholder="Serious" value="0">
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-sm btn-primary w-100">Save</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>

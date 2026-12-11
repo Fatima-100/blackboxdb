@@ -116,3 +116,47 @@ GO
 
 PRINT 'schema_p3_legal_case.sql (B25 + B26) done.';
 GO
+
+/* ============================================================================
+   B28 - INVESTIGATION DELEGATION (§5.1) & STATE OF CITIZENS (§5.27)
+   ============================================================================ */
+
+-- What: records formal Annex 13 §5.1 delegation of an investigation (Full or Partial) from one State to another body.
+-- Why:  documents cross-border handoffs (e.g. partial delegation of recorder/wreckage readouts or full delegation)
+--       with acceptance timestamp and updates Investigation.investigating_org_id on Full delegation.
+-- Who:  Member B (B28)
+IF OBJECT_ID(N'inv.Case_Delegation', N'U') IS NULL
+BEGIN
+    CREATE TABLE inv.Case_Delegation (
+        delegation_id    INT           IDENTITY(1,1) CONSTRAINT pk_case_delegation PRIMARY KEY,
+        investigation_id INT           NOT NULL CONSTRAINT fk_deleg_case  REFERENCES dbo.Investigation(investigation_id),
+        from_state_id    INT           NOT NULL CONSTRAINT fk_deleg_from  REFERENCES ref.State(state_id),
+        to_org_id        INT           NOT NULL CONSTRAINT fk_deleg_to    REFERENCES ref.Organization(org_id),
+        delegation_scope VARCHAR(30)   NOT NULL,
+        delegated_at_utc DATETIME2(0)  NOT NULL CONSTRAINT df_deleg_at DEFAULT SYSUTCDATETIME(),
+        accepted_at_utc  DATETIME2(0)  NULL,
+        notes            NVARCHAR(500) NULL,
+        CONSTRAINT ck_deleg_scope CHECK (delegation_scope IN ('Full','Partial - Recorders','Partial - Wreckage'))
+    );
+END
+GO
+
+-- What: records passenger/victim nationalities with fatalities or serious injuries per case (Annex 13 §5.27).
+-- Why:  feeds inv.v_who_must_be_notified ('State of Citizens') so foreign States automatically receive notification
+--       and can appoint Experts via sp_AppointParticipant.
+-- Who:  Member B (B28)
+IF OBJECT_ID(N'inv.Citizen_Involvement', N'U') IS NULL
+BEGIN
+    CREATE TABLE inv.Citizen_Involvement (
+        investigation_id INT NOT NULL CONSTRAINT fk_cit_case  REFERENCES dbo.Investigation(investigation_id),
+        state_id         INT NOT NULL CONSTRAINT fk_cit_state REFERENCES ref.State(state_id),
+        fatalities       INT NOT NULL CONSTRAINT df_cit_fat DEFAULT 0,
+        serious_injuries INT NOT NULL CONSTRAINT df_cit_ser DEFAULT 0,
+        CONSTRAINT pk_citizen_involvement PRIMARY KEY (investigation_id, state_id),
+        CONSTRAINT ck_cit_counts CHECK (fatalities >= 0 AND serious_injuries >= 0)
+    );
+END
+GO
+
+PRINT 'schema_p3_legal_case.sql (B25 + B26 + B28) done.';
+GO

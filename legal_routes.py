@@ -95,6 +95,30 @@ def get_legal_tab_context(inv_id):
              ORDER BY witness_code
         """, (inv_id,))
 
+    delegations = query("""
+        SELECT d.*, fs.iso2 AS from_iso2, fs.name AS from_state_name,
+               o.short_name AS to_org_short, o.name AS to_org_name
+          FROM inv.Case_Delegation d
+          JOIN ref.State fs ON fs.state_id = d.from_state_id
+          JOIN ref.Organization o ON o.org_id = d.to_org_id
+         WHERE d.investigation_id = ?
+         ORDER BY d.delegated_at_utc DESC, d.delegation_id DESC
+    """, (inv_id,))
+
+    citizens = query("""
+        SELECT ci.*, s.iso2, s.name AS state_name
+          FROM inv.Citizen_Involvement ci
+          JOIN ref.State s ON s.state_id = ci.state_id
+         WHERE ci.investigation_id = ?
+         ORDER BY ci.fatalities DESC, ci.serious_injuries DESC, s.name
+    """, (inv_id,))
+
+    all_states = cached_query("ref_states_list", "SELECT state_id, iso2, name FROM ref.State ORDER BY name")
+    inv_bodies = cached_query(
+        "ref_inv_bodies",
+        "SELECT org_id, short_name, name FROM ref.Organization WHERE org_type = 'InvestigationBody' ORDER BY short_name",
+    )
+
     return dict(
         inv_id=inv_id,
         coordinations=coordinations,
@@ -103,8 +127,13 @@ def get_legal_tab_context(inv_id):
         case_evidence=case_evidence,
         case_statements=case_statements,
         coord_types=COORD_TYPES,
+        delegations=delegations,
+        citizens=citizens,
+        all_states=all_states,
+        inv_bodies=inv_bodies,
         can_log_coord=role in COORD_WRITE_ROLES,
         can_request_waiver=role in WAIVER_REQ_ROLES,
+        can_record_citizens=role in ("Admin", "Investigator", "Officer"),
     )
 
 
@@ -262,6 +291,44 @@ def case_reopen(cid):
     return redirect(url_for("case_workspace", cid=cid, tab="overview"))
 
 
+def legal_delegate(cid):
+    to_org_id = request.form.get("to_org_id", type=int)
+    scope = (request.form.get("delegation_scope") or "Full").strip()
+    notes = (request.form.get("notes") or "").strip() or None
+    if not to_org_id:
+        flash("Select a target organisation for delegation.", "danger")
+        return redirect(url_for("case_workspace", cid=cid, tab="legal"))
+    try:
+        _exec(
+            """SET NOCOUNT ON; DECLARE @did INT;
+               EXEC inv.sp_DelegateCase
+                    @investigation_id=?, @to_org_id=?, @delegation_scope=?, @notes=?, @delegation_id=@did OUTPUT;""",
+            (cid, to_org_id, scope, notes),
+        )
+        flash(f"Annex 13 §5.1 delegation ({scope}) recorded.", "success")
+    except pyodbc.Error as e:
+        flash(friendly_error(e, clean(e)), "danger")
+    return redirect(url_for("case_workspace", cid=cid, tab="legal"))
+
+
+def legal_citizens_add(cid):
+    state_id = request.form.get("state_id", type=int)
+    fatalities = request.form.get("fatalities", type=int) or 0
+    serious = request.form.get("serious_injuries", type=int) or 0
+    if not state_id:
+        flash("Select a State for citizen involvement.", "danger")
+        return redirect(url_for("case_workspace", cid=cid, tab="legal"))
+    try:
+        _exec(
+            "EXEC inv.sp_RecordCitizenInvolvement @investigation_id=?, @state_id=?, @fatalities=?, @serious_injuries=?;",
+            (cid, state_id, fatalities, serious),
+        )
+        flash("Citizen involvement recorded and §5.27 State notifications synced.", "success")
+    except pyodbc.Error as e:
+        flash(friendly_error(e, clean(e)), "danger")
+    return redirect(url_for("case_workspace", cid=cid, tab="legal"))
+
+
 def register(app, perms):
     perms.update(
         legal_coord_add=COORD_WRITE_ROLES,
@@ -269,9 +336,13 @@ def register(app, perms):
         legal_waiver_decide=("Admin",),
         legal_evidence_inspect=("Admin", "Investigator", "Officer", "PoliceLiaison"),
         case_reopen=("Admin",),
+        legal_delegate=("Admin",),
+        legal_citizens_add=("Admin", "Investigator", "Officer"),
     )
     app.add_url_rule("/case/<int:cid>/legal/coordination", "legal_coord_add", legal_coord_add, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/legal/waiver/request", "legal_waiver_request", legal_waiver_request, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/legal/waiver/<int:wid>/decide", "legal_waiver_decide", legal_waiver_decide, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/legal/evidence/<int:item_id>", "legal_evidence_inspect", legal_evidence_inspect)
     app.add_url_rule("/case/<int:cid>/reopen", "case_reopen", case_reopen, methods=["POST"])
+    app.add_url_rule("/case/<int:cid>/legal/delegate", "legal_delegate", legal_delegate, methods=["POST"])
+    app.add_url_rule("/case/<int:cid>/legal/citizens", "legal_citizens_add", legal_citizens_add, methods=["POST"])
