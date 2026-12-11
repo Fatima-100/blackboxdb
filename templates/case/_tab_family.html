@@ -1,0 +1,86 @@
+<div class="alert alert-info small">
+  <strong>ICAO Doc 9998 (Assistance to Aircraft Accident Victims &amp; Their Families) &mdash; Rule R20:</strong>
+  For any fatal occurrence (fatalities &gt; 0), victims' families must receive a <b>Pre-Release Final Briefing</b>
+  before the Final Investigation Report can be released publicly (<code>50453</code>).
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="mb-0">Family Assistance &amp; Briefing Register</h6>
+        {% if family_fatalities == 0 %}
+          <span class="badge bg-secondary">Non-fatal case (0 fatalities) &mdash; R20 exempt</span>
+        {% elif has_pre_release_briefing %}
+          <span class="badge bg-success">Pre-Release Final Briefing Complete (R20 Satisfied)</span>
+        {% else %}
+          <span class="badge bg-danger">Pre-Release Final Briefing Required Before Final Report ({{ family_fatalities }} fatalities)</span>
+        {% endif %}
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Briefing Type</th>
+              <th>Briefed At (UTC)</th>
+              <th>Families Notified</th>
+              <th>Conducted By</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in family_briefings %}
+            <tr>
+              <td>
+                <span class="badge {{ 'bg-success' if b.briefing_type == 'Pre-Release Final Briefing' else 'bg-primary' }}">
+                  {{ b.briefing_type }}
+                </span>
+              </td>
+              <td class="small">{{ b.briefed_at_utc }}</td>
+              <td>{{ b.families_notified_count }}</td>
+              <td class="small">{{ b.conducted_by }}</td>
+              <td class="small">{{ b.notes or '—' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-muted">No family assistance briefings recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    {% if can_record_family %}
+    <div class="card p-3">
+      <h6>Record Family Briefing</h6>
+      <form method="post" action="/case/{{ case.investigation_id }}/family/briefing" class="row g-2">
+        <div class="col-12">
+          <label class="form-label small mb-1">Briefing Type</label>
+          <select name="briefing_type" class="form-select form-select-sm" required>
+            {% for bt in briefing_types %}
+            <option value="{{ bt }}">{{ bt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-1">Families Notified Count</label>
+          <input type="number" min="0" name="families_notified_count" value="0" class="form-control form-control-sm" required>
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-1">Briefing Notes</label>
+          <textarea name="notes" rows="3" class="form-control form-control-sm" placeholder="Summary of Doc 9998 liaison / briefing delivery..."></textarea>
+        </div>
+        <div class="col-12">
+          <button class="btn btn-dark btn-sm w-100">Log Family Briefing</button>
+        </div>
+      </form>
+    </div>
+    {% else %}
+    <div class="card p-3 text-muted small">
+      Only Admin, Investigator, or Officer staff may record Doc 9998 family briefings on active cases.
+    </div>
+    {% endif %}
+  </div>
+</div>

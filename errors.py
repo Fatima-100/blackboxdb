@@ -70,6 +70,12 @@ ERROR_MESSAGES = {
     50362: "Only the addressee organisation (or Admin) may submit a response to this recommendation.",
     50363: "Cannot close case: at least one safety recommendation is still Open with no response.",
     50364: "Closed case is read-only: reports, comments, and participants cannot be modified.",
+    # Member B - Phase 3 (50450-50499)
+    50450: "Police / Judicial waiver rule: only Admin may approve §5.12 waivers, and protected items require an approved waiver.",
+    50451: "Reopening a closed case (§5.13) requires Admin role, CLOSED stage, and a written new-evidence justification.",
+    50452: "Urgent safety recommendations (§6.8) may only be issued during active investigation stages (EVIDENCE, PRELIM, ANALYSIS, DRAFT).",
+    50453: "Rule R20 (Doc 9998): Victims' families must receive a pre-release briefing before publishing a fatal Final Report.",
+    50454: "Invalid delegation or State of Citizens involvement parameters.",
 }
 
 

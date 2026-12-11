@@ -128,6 +128,25 @@ def regulator_data(p):
     return dict(recs=recs, overdue=overdue)
 
 
+def police_liaison_data(p):
+    uid = session.get("user_id")
+    oid = session.get("org_id")
+    cases = safe(p, "Coordinated cases", """
+        SELECT b.investigation_id, b.case_number, b.incident_id, b.current_stage, b.location, b.incident_date
+          FROM inv.v_case_board b
+         CROSS APPLY dbo.fn_UserCanSeeCase(?, b.investigation_id)
+         ORDER BY b.incident_date DESC""", (uid,))
+    waivers = safe(p, "Judicial waiver requests", """
+        SELECT w.waiver_id, w.investigation_id, v.case_number, w.court_order_ref, w.status,
+               e.item_code, e.item_type
+          FROM inv.Judicial_Waiver w
+          JOIN dbo.Investigation v ON v.investigation_id = w.investigation_id
+          LEFT JOIN inv.Evidence_Item e ON e.item_id = w.item_id
+         WHERE w.requesting_org_id = ?
+         ORDER BY w.waiver_id DESC""", (oid,))
+    return dict(cases=cases, waivers=waivers)
+
+
 BUILDERS = {
     "Admin": admin_data,
     "Officer": officer_data,
@@ -135,6 +154,7 @@ BUILDERS = {
     "Airline": airline_data,
     "ForeignRep": foreign_rep_data,
     "Regulator": regulator_data,
+    "PoliceLiaison": police_liaison_data,
 }
 
 
@@ -149,5 +169,5 @@ def home():
 
 
 def register(app, perms):
-    perms["home"] = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator")
+    perms["home"] = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator", "PoliceLiaison")
     app.add_url_rule("/home", "home", home)

@@ -392,6 +392,20 @@ def seed_b_reports():
                 "Partly Accepted"
             )
             cur.execute("""
+                IF OBJECT_ID(N'inv.Family_Briefing', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                       SELECT 1 FROM inv.Family_Briefing
+                        WHERE investigation_id = ? AND briefing_type = 'Pre-Release Final Briefing'
+                   )
+                    EXEC inv.sp_RecordFamilyBriefing
+                         @investigation_id = ?,
+                         @briefing_type = 'Pre-Release Final Briefing',
+                         @conducted_by = 'admin',
+                         @families_notified_count = 97,
+                         @notes = N'ICAO Doc 9998 pre-release briefing delivered to PK8303 families.',
+                         @briefed_at_utc = '2024-04-18 11:00:00';
+            """, (pk_inv, pk_inv))
+            cur.execute("""
                 EXEC inv.sp_PublishFinalReport
                      @investigation_id = ?,
                      @file_path = '/public/reports/pk8303-final-2024',

@@ -45,6 +45,8 @@
 <ul class="nav nav-tabs mb-3">
   {% for code, label in [
     ('overview', 'Overview'),
+    ('scene', 'On-Scene'),
+    ('injuries', 'Injuries & Aircraft'),
     ('participants', 'Participants (' ~ participants|length ~ ')'),
     ('notices', 'State Notifications (' ~ notices|length ~ ')'),
     ('evidence', 'Evidence'),
@@ -52,6 +54,8 @@
     ('reports', 'Reports'),
     ('recs', 'Recommendations'),
     ('icao', 'ICAO'),
+    ('legal', 'Police / Legal'),
+    ('family', 'Family Briefings'),
     ('timeline', 'Timeline')
   ] %}
   <li class="nav-item">
@@ -62,6 +66,10 @@
 
 {% if active_tab == 'overview' %}
   {% include 'case/_tab_overview.html' %}
+{% elif active_tab == 'scene' %}
+  {% include 'case/_tab_scene.html' ignore missing %}
+{% elif active_tab == 'injuries' %}
+  {% include 'case/_tab_injuries.html' ignore missing %}
 {% elif active_tab == 'participants' %}
   {% include 'case/_tab_participants.html' %}
 {% elif active_tab == 'notices' %}
@@ -95,6 +103,14 @@
     {% include 'case/_tab_icao.html' ignore missing %}
   {% else %}
     <div class="card p-3 text-muted">ICAO ADREP reporting tab will appear here once Member A's ICAO module is merged.</div>
+  {% endif %}
+{% elif active_tab == 'legal' %}
+  {% include 'case/_tab_legal.html' ignore missing %}
+{% elif active_tab == 'family' %}
+  {% if slots.family %}
+    {% include 'case/_tab_family.html' ignore missing %}
+  {% else %}
+    <div class="card p-3 text-muted">Family assistance &amp; pre-release briefing gate (B30 / ICAO Doc 9998) will appear here.</div>
   {% endif %}
 {% elif active_tab == 'timeline' %}
   <div class="card p-3">

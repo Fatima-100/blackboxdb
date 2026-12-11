@@ -45,6 +45,9 @@
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
           <div>
             <strong>{{ r.rec_number or ('REC #' ~ r.rec_id) }}</strong>
+            {% if r.is_urgent %}
+              <span class="badge bg-danger ms-1">URGENT &sect;6.8 (14d{% if r.issued_stage %} &middot; {{ r.issued_stage }}{% endif %})</span>
+            {% endif %}
             <span class="badge bg-dark ms-1">{{ r.addressee_short }}</span>
             <span class="badge bg-light text-dark border">{{ r.addressee_type }}</span>
             <span class="badge {{ 'bg-danger' if r.priority == 'High' else ('bg-warning text-dark' if r.priority == 'Medium' else 'bg-secondary') }}">{{ r.priority }}</span>
@@ -117,6 +120,26 @@
           <button class="btn btn-primary btn-sm w-100">Issue Recommendation</button>
         </div>
       </form>
+      {% if case.current_stage in ('EVIDENCE', 'PRELIM', 'ANALYSIS', 'DRAFT') %}
+      <hr>
+      <h6 class="text-danger mb-1">Issue Urgent Recommendation (&sect;6.8)</h6>
+      <p class="text-muted small mb-2">14-day immediate SLA while investigation is active ({{ case.current_stage }}).</p>
+      <form method="post" action="/case/{{ case.investigation_id }}/recs/urgent" class="row g-2">
+        <div class="col-12">
+          <select name="addressee_org_id" class="form-select form-select-sm" required>
+            {% for o in rec_orgs %}
+            <option value="{{ o.org_id }}">[{{ o.org_type }}] {{ o.short_name }} &mdash; {{ o.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <textarea name="rec_text" class="form-control form-control-sm" rows="2" required placeholder="Immediate interim safety directive..."></textarea>
+        </div>
+        <div class="col-12">
+          <button class="btn btn-danger btn-sm w-100">Issue Urgent &sect;6.8 Recommendation (14d)</button>
+        </div>
+      </form>
+      {% endif %}
     </div>
     {% endif %}
   </div>

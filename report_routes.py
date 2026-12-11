@@ -8,7 +8,8 @@ import datetime as dt
 import hashlib
 import os
 import pyodbc
-from flask import abort, flash, redirect, request, send_file, session, url_for
+from flask import Response, abort, flash, jsonify, redirect, request, send_file, session, url_for
+from markupsafe import escape
 from werkzeug.utils import secure_filename
 
 from db import clean, get_db, query
@@ -74,6 +75,7 @@ def get_reports_tab_context(cid):
 
     comments = query(
         """SELECT c.comment_id, c.report_id, c.participant_id, c.received_at, c.comment_text,
+                  c.section_ref, c.page_no, c.authority_response,
                   c.decision, c.decided_by, c.decided_at,
                   r.report_type, r.version_no,
                   p.person_name, p.role AS participant_role, o.short_name AS org_short_name
@@ -124,6 +126,23 @@ def get_reports_tab_context(cid):
         1 for c in comments if last_draft and c["report_id"] == last_draft["report_id"] and c["decision"] == "Pending"
     )
     has_final = any(r["report_type"] == "Final" and r["status"] == "Published" for r in reports)
+    fat_row = query(
+        """SELECT COALESCE(i.fatalities, 0) AS fatalities
+             FROM dbo.Investigation v
+             JOIN dbo.Incident i ON i.incident_id = v.incident_id
+            WHERE v.investigation_id = ?""",
+        (cid,),
+        one=True,
+    )
+    needs_family_briefing = bool(fat_row and int(fat_row["fatalities"]) > 0)
+    has_family_briefing = not needs_family_briefing
+    if needs_family_briefing and query("SELECT OBJECT_ID(N'inv.Family_Briefing', N'U') AS oid", one=True)["oid"]:
+        fb_row = query(
+            "SELECT COUNT(*) AS n FROM inv.Family_Briefing WHERE investigation_id = ? AND briefing_type = 'Pre-Release Final Briefing'",
+            (cid,),
+            one=True,
+        )
+        has_family_briefing = bool(fb_row and fb_row["n"] > 0)
 
     return dict(
         reports=reports,
@@ -139,6 +158,8 @@ def get_reports_tab_context(cid):
             has_cause=has_cause,
             pending_comments=pending_comments,
             has_final=has_final,
+            needs_family_briefing=needs_family_briefing,
+            has_family_briefing=has_family_briefing,
         ),
         can_issue_reports=role in STAFF,
         is_admin=role == "Admin",
@@ -190,6 +211,8 @@ def report_consult(cid, rid):
 def report_comment_add(cid, rid):
     pid = request.form.get("participant_id", type=int)
     text = (request.form.get("comment_text") or "").strip()
+    section_ref = (request.form.get("section_ref") or "").strip() or None
+    page_no = request.form.get("page_no", type=int)
     role = session.get("role")
     if role in ("ForeignRep", "Regulator"):
         own = query(
@@ -202,12 +225,17 @@ def report_comment_add(cid, rid):
     if not pid or not text:
         flash("Participant and comment text are required.", "danger")
         return redirect(url_for("case_workspace", cid=cid, tab="reports"))
+    if page_no is not None and page_no <= 0:
+        flash("Page number must be positive.", "danger")
+        return redirect(url_for("case_workspace", cid=cid, tab="reports"))
     try:
         _exec_proc(
             """SET NOCOUNT ON;
                DECLARE @cmtid INT;
-               EXEC inv.sp_AddReportComment @report_id=?, @participant_id=?, @text=?, @comment_id=@cmtid OUTPUT;""",
-            (rid, pid, text),
+               EXEC inv.sp_AddReportComment
+                    @report_id=?, @participant_id=?, @text=?,
+                    @comment_id=@cmtid OUTPUT, @section_ref=?, @page_no=?;""",
+            (rid, pid, text, section_ref, page_no),
         )
         flash("Consultation comment recorded.", "success")
     except pyodbc.Error as e:
@@ -217,13 +245,14 @@ def report_comment_add(cid, rid):
 
 def comment_decide(cid, cmtid):
     decision = (request.form.get("decision") or "").strip()
+    authority_response = (request.form.get("authority_response") or "").strip() or None
     if decision not in COMMENT_DECISIONS:
         flash("Invalid comment decision.", "danger")
         return redirect(url_for("case_workspace", cid=cid, tab="reports"))
     try:
         _exec_proc(
-            "EXEC inv.sp_DecideComment @comment_id=?, @decision=?, @user=?",
-            (cmtid, decision, session.get("username")),
+            "EXEC inv.sp_DecideComment @comment_id=?, @decision=?, @user=?, @authority_response=?",
+            (cmtid, decision, session.get("username"), authority_response),
         )
         flash(f"Comment marked as '{decision}'.", "success")
     except pyodbc.Error as e:
@@ -271,6 +300,54 @@ def report_download(cid, rid):
     return send_file(abs_path, as_attachment=True)
 
 
+@security.case_access_required
+def report_consultation_annex(cid, rid):
+    r = query(
+        "SELECT report_id, report_type, version_no, status FROM inv.Report WHERE report_id = ? AND investigation_id = ?",
+        (rid, cid),
+        one=True,
+    )
+    if not r:
+        abort(404)
+    if session.get("role") == "ForeignRep" and r["status"] == "Draft":
+        abort(403)
+    rows = query(
+        """SELECT comment_id, case_number, report_type, version_no, section_ref, page_no,
+                  org_short_name, org_name, state_name, person_name, comment_text,
+                  decision, authority_response, decided_by, decided_at
+             FROM inv.v_report_consultation_annex
+            WHERE report_id = ? AND investigation_id = ?
+            ORDER BY COALESCE(section_ref, 'ZZZ'), COALESCE(page_no, 9999), comment_id""",
+        (rid, cid),
+    )
+    if (request.args.get("format") or "").lower() == "json":
+        payload = []
+        for x in rows:
+            d = dict(x)
+            if d.get("decided_at") is not None:
+                d["decided_at"] = str(d["decided_at"])
+            payload.append(d)
+        return jsonify({"investigation_id": cid, "report_id": rid, "annex_comments": payload})
+
+    body_rows = "".join(
+        f"<tr><td>{escape(x.get('section_ref') or '-')}</td><td>{escape(x.get('page_no') or '-')}</td>"
+        f"<td><b>{escape(x.get('org_short_name'))}</b> ({escape(x.get('state_name') or '')})</td>"
+        f"<td>{escape(x.get('comment_text'))}</td><td>{escape(x.get('authority_response') or '-')}</td></tr>"
+        for x in rows
+    ) or "<tr><td colspan='5'>No 'Not Accepted - Appended' comments recorded for this draft.</td></tr>"
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'><title>Annex 13 §6.3 Appended Comments</title>"
+        "<style>body{font-family:system-ui,sans-serif;margin:2rem}table{width:100%;border-collapse:collapse}"
+        "th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:14px}th{background:#f1f5f9}</style></head>"
+        f"<body><h2>Annex 13 &sect;6.3 Appended Comments &mdash; {escape(r['report_type'])} v{r['version_no']}</h2>"
+        f"<p><a href='/case/{cid}?tab=reports'>&larr; Back to Reports</a> | "
+        f"<a href='/case/{cid}/report/{rid}/annex?format=json'>Download JSON</a></p>"
+        f"<table><thead><tr><th>Section</th><th>Page</th><th>State / Org</th><th>Comment</th><th>Authority Response</th></tr></thead>"
+        f"<tbody>{body_rows}</tbody></table></body></html>"
+    )
+    return Response(html, mimetype="text/html")
+
+
 def register(app, perms):
     perms.update(
         report_issue=STAFF,
@@ -279,6 +356,7 @@ def register(app, perms):
         comment_decide=STAFF,
         report_publish_final=("Admin",),
         report_download=COMMENT_ROLES,
+        report_consultation_annex=COMMENT_ROLES,
     )
     app.add_url_rule("/case/<int:cid>/reports/issue", "report_issue", report_issue, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/reports/<int:rid>/consult", "report_consult", report_consult, methods=["POST"])
@@ -286,3 +364,4 @@ def register(app, perms):
     app.add_url_rule("/case/<int:cid>/comments/<int:cmtid>/decide", "comment_decide", comment_decide, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/reports/publish-final", "report_publish_final", report_publish_final, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/reports/<int:rid>/download", "report_download", report_download)
+    app.add_url_rule("/case/<int:cid>/report/<int:rid>/annex", "report_consultation_annex", report_consultation_annex)

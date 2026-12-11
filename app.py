@@ -13,7 +13,7 @@ app.secret_key = os.environ.get("BB_SECRET_KEY", "blackboxdb-dev")   # set BB_SE
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
 app.teardown_appcontext(close_db)
 
-ALL = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator")
+ALL = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator", "PoliceLiaison")
 STAFF = ("Admin", "Investigator", "Officer")
 EDITORS = ("Admin", "Investigator")
 PERMS = {   # endpoint -> roles allowed (anything not listed is open to every logged-in role)
@@ -362,6 +362,8 @@ import public_routes
 public_routes.register(app, PERMS)
 import scene_routes
 scene_routes.register(app, PERMS)
+import legal_routes
+legal_routes.register(app, PERMS)
 import report_routes
 report_routes.register(app, PERMS)
 import rec_routes

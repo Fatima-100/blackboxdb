@@ -45,6 +45,7 @@ def get_recs_tab_context(cid):
         recs = query(
             """SELECT r.rec_id, r.rec_number, r.incident_id, r.airline_id, r.addressee_org_id,
                       r.rec_text, r.issued_date, r.due_date, r.status, r.priority, r.response_text,
+                      COALESCE(r.is_urgent, 0) AS is_urgent, r.issued_stage,
                       COALESCE(o.short_name, al.name) AS addressee_short,
                       COALESCE(o.name, al.name) AS addressee_name,
                       COALESCE(o.org_type, 'Operator') AS addressee_type,
@@ -55,7 +56,7 @@ def get_recs_tab_context(cid):
                  LEFT JOIN ref.Organization o        ON o.org_id      = r.addressee_org_id
                  LEFT JOIN inv.v_rec_reply_overdue ov ON ov.rec_id    = r.rec_id
                 WHERE r.incident_id = ?
-                ORDER BY r.status, r.due_date, r.rec_id""",
+                ORDER BY r.status, COALESCE(r.is_urgent, 0) DESC, r.due_date, r.rec_id""",
             (inc_id,),
         )
 
@@ -116,6 +117,35 @@ def case_rec_issue(cid):
             fetch_one=True,
         )
         flash(f"Safety recommendation #{row[0]} issued.", "success")
+    except pyodbc.Error as e:
+        flash(friendly_error(e, clean(e)), "danger")
+    return redirect(url_for("case_workspace", cid=cid, tab="recs"))
+
+
+def case_rec_urgent(cid):
+    org_id = request.form.get("addressee_org_id", type=int)
+    text = (request.form.get("rec_text") or "").strip()
+    if not org_id or not text:
+        flash("Addressee organisation and urgent recommendation text are required.", "danger")
+        return redirect(url_for("case_workspace", cid=cid, tab="recs"))
+
+    org = query("SELECT org_id, airline_id FROM ref.Organization WHERE org_id = ?", (org_id,), one=True)
+    airline_id = org["airline_id"] if org else None
+    try:
+        row = _exec_proc(
+            """SET NOCOUNT ON;
+               DECLARE @nid INT;
+               EXEC inv.sp_IssueUrgentRecommendation
+                    @investigation_id = ?,
+                    @airline_id       = ?,
+                    @addressee_org_id = ?,
+                    @text             = ?,
+                    @new_id           = @nid OUTPUT;
+               SELECT @nid;""",
+            (cid, airline_id, org_id, text),
+            fetch_one=True,
+        )
+        flash(f"Urgent §6.8 Safety Recommendation #{row[0]} issued (14-day SLA).", "warning")
     except pyodbc.Error as e:
         flash(friendly_error(e, clean(e)), "danger")
     return redirect(url_for("case_workspace", cid=cid, tab="recs"))
@@ -183,7 +213,9 @@ def rec_response(rid):
 def register(app, perms):
     perms.update(
         case_rec_issue=EDITORS,
+        case_rec_urgent=EDITORS,
         rec_response=RESP_ROLES,
     )
     app.add_url_rule("/case/<int:cid>/recs/issue", "case_rec_issue", case_rec_issue, methods=["POST"])
+    app.add_url_rule("/case/<int:cid>/recs/urgent", "case_rec_urgent", case_rec_urgent, methods=["POST"])
     app.add_url_rule("/rec/<int:rid>/response", "rec_response", rec_response, methods=["GET", "POST"])
