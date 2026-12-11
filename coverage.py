@@ -44,5 +44,6 @@ CLAUSES = [
     ("Phase 2 (A)", "CREATE SCHEMA, OUTER APPLY, STRING_SPLIT, HASHBYTES", ["schema_p2_ref.sql", "occ.v_triage_queue", "inv.sp_AddFinding", "inv.sp_BuildICAOReport"]),
     ("Phase 3 (A)", "Computed Column, Self-Join Event Chain, 4x4 Injury ROLLUP, Two-Person Custody", ["Q56", "Q57", "Q58", "Q59", "Q60"]),
     ("Phase 2 (B)", "SEQUENCE, State Machine, Filtered Unique Indexes, Multi-Schema RLS", ["schema_p2_case.sql", "inv.sp_OpenCase", "inv.trg_comment_window", "security_p2.sql"]),
+    ("Phase 3 (B)", "Judicial Wall, Reopening (§5.13), Urgent Recs (§6.8), Citizens (§5.27), Family Gate", ["Q61", "Q62", "Q63", "Q64", "Q65"]),
     ("Procedural & Lab", "DML (MERGE/OUTPUT), DDL, Transactions, Cursor, Dynamic SQL", ["sql_lab.sql", "sp_EscalateOverdue", "sp_SearchIncidents"]),
 ]

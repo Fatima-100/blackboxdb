@@ -9,13 +9,13 @@ ALL_IDS = {q["id"] for q in ALL_QUERIES}
 
 
 def test_total_query_count():
-    assert len(QUERIES_A) == 28
-    assert len(QUERIES_B) == 27
-    assert len(ALL_QUERIES) == 55
+    assert len(QUERIES_A) == 33
+    assert len(QUERIES_B) == 32
+    assert len(ALL_QUERIES) == 65
 
 
 def test_query_ids_unique_and_sequential():
-    expected = {f"Q{i}" for i in range(1, 56)}
+    expected = {f"Q{i}" for i in range(1, 66)}
     assert ALL_IDS == expected
 
 

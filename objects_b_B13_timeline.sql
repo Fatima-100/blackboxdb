@@ -51,7 +51,7 @@ BEGIN
           FROM dbo.Audit_Log a
          WHERE a.table_name = 'Incident'
            AND a.record_id = @incident_id
-           AND @role NOT IN ('Airline','ForeignRep','Regulator')
+           AND @role NOT IN ('Airline','ForeignRep','Regulator','PoliceLiaison')
 
         UNION ALL
         -- 3a. Investigation started
@@ -85,7 +85,7 @@ BEGIN
           JOIN dbo.Investigation_Team it ON it.investigation_id = inv.investigation_id
           JOIN dbo.Investigator p        ON p.investigator_id   = it.investigator_id
          WHERE inv.incident_id = @incident_id
-           AND @role NOT IN ('Airline','ForeignRep','Regulator')
+           AND @role NOT IN ('Airline','ForeignRep','Regulator','PoliceLiaison')
 
         UNION ALL
         -- 5. Evidence uploads (hidden from external roles)
@@ -97,7 +97,7 @@ BEGIN
           FROM dbo.Investigation inv
           JOIN dbo.Evidence_Document ed ON ed.investigation_id = inv.investigation_id
          WHERE inv.incident_id = @incident_id
-           AND @role NOT IN ('Airline','ForeignRep','Regulator')
+           AND @role NOT IN ('Airline','ForeignRep','Regulator','PoliceLiaison')
 
         UNION ALL
         -- 6a. Safety recommendation issued
@@ -173,10 +173,10 @@ BEGIN
             @p_iid = @incident_id;
     END
 
-    -- 9. Phase 2 Intake Notifications & Triage (Member A A18; hidden from Airline & ForeignRep)
+    -- 9. Phase 2 Intake Notifications & Triage (Member A A18; hidden from Airline, ForeignRep & PoliceLiaison)
     IF OBJECT_ID(N'occ.Occurrence_Notification', N'U') IS NOT NULL
        AND OBJECT_ID(N'ref.Organization', N'U') IS NOT NULL
-       AND @role NOT IN ('Airline', 'ForeignRep')
+       AND @role NOT IN ('Airline', 'ForeignRep', 'PoliceLiaison')
     BEGIN
         EXEC sys.sp_executesql N'
             INSERT INTO #timeline (event_time, event_type, actor, details)
@@ -373,9 +373,9 @@ BEGIN
             @p_iid = @incident_id;
     END
 
-    -- 17. Phase 2 ICAO ADREP Submissions (Member A A21; hidden from Airline & ForeignRep)
+    -- 17. Phase 2 ICAO ADREP Submissions (Member A A21; hidden from Airline, ForeignRep & PoliceLiaison)
     IF OBJECT_ID(N'inv.ICAO_Submission', N'U') IS NOT NULL
-       AND @role NOT IN ('Airline', 'ForeignRep')
+       AND @role NOT IN ('Airline', 'ForeignRep', 'PoliceLiaison')
     BEGIN
         EXEC sys.sp_executesql N'
             INSERT INTO #timeline (event_time, event_type, actor, details)
@@ -407,11 +407,189 @@ BEGIN
             @p_iid = @incident_id;
     END
 
+    -- 19. Phase 3 On-Scene Assessments & First Responders (Member A A26)
+    IF OBJECT_ID(N'inv.Scene_Assessment', N'U') IS NOT NULL
+    BEGIN
+        EXEC sys.sp_executesql N'
+            INSERT INTO #timeline (event_time, event_type, actor, details)
+            SELECT sa.arrived_at_utc,
+                   ''Scene'',
+                   COALESCE(sa.assessed_by, ''Field IIC''),
+                   LEFT(''Scene secured by '' + sa.perimeter_secured_by
+                        + COALESCE('' (radius '' + CAST(sa.perimeter_radius_m AS VARCHAR(12)) + '' m)'', '''')
+                        + CASE WHEN sa.post_impact_fire = 1 THEN '' [post-impact fire]'' ELSE '''' END
+                        + '': '' + LEFT(sa.initial_observations, 220), 500)
+              FROM inv.Scene_Assessment sa
+              JOIN dbo.Investigation inv ON inv.investigation_id = sa.investigation_id
+             WHERE inv.incident_id = @p_iid;',
+            N'@p_iid INT',
+            @p_iid = @incident_id;
+    END
+
+    IF OBJECT_ID(N'inv.First_Responder_Log', N'U') IS NOT NULL
+    BEGIN
+        EXEC sys.sp_executesql N'
+            INSERT INTO #timeline (event_time, event_type, actor, details)
+            SELECT fr.arrived_at_utc,
+                   ''Scene'',
+                   fr.agency_name,
+                   LEFT(fr.agency_type + '' arrived ('' + COALESCE(CAST(fr.response_minutes AS VARCHAR(12)), ''?'')
+                        + '' min): '' + LEFT(fr.actions_taken, 220), 500)
+              FROM inv.First_Responder_Log fr
+              JOIN dbo.Investigation inv ON inv.investigation_id = fr.investigation_id
+             WHERE inv.incident_id = @p_iid;',
+            N'@p_iid INT',
+            @p_iid = @incident_id;
+    END
+
+    -- 20. Phase 3 Anonymised Eyewitness Interviews (Member A A27; §5.12 protected except Staff or unprotected)
+    IF OBJECT_ID(N'inv.Witness_Statement', N'U') IS NOT NULL
+       AND @role <> 'Airline'
+    BEGIN
+        EXEC sys.sp_executesql N'
+            INSERT INTO #timeline (event_time, event_type, actor, details)
+            SELECT COALESCE(ws.interviewed_at_utc, ws.observed_at_utc),
+                   ''Witness'',
+                   ws.witness_code,
+                   LEFT(ws.witness_role + '' interview ('' + ws.vantage_location + ''): ''
+                        + LEFT(ws.what_seen_heard, 220), 500)
+              FROM inv.Witness_Statement ws
+              JOIN dbo.Investigation inv ON inv.investigation_id = ws.investigation_id
+             WHERE inv.incident_id = @p_iid
+               AND (@p_role IN (''Admin'', ''Investigator'', ''Officer'') OR ws.is_protected = 0);',
+            N'@p_iid INT, @p_role VARCHAR(20)',
+            @p_iid = @incident_id,
+            @p_role = @role;
+    END
+
+    -- 21. Phase 3 Two-Person Custody Confirmations (Member A A30)
+    IF COL_LENGTH(N'inv.Custody_Transfer', N'confirmed_at_utc') IS NOT NULL
+       AND OBJECT_ID(N'inv.Evidence_Item', N'U') IS NOT NULL
+       AND OBJECT_ID(N'ref.Organization', N'U') IS NOT NULL
+       AND @role NOT IN ('Airline', 'Regulator', 'PoliceLiaison')
+    BEGIN
+        EXEC sys.sp_executesql N'
+            INSERT INTO #timeline (event_time, event_type, actor, details)
+            SELECT ct.confirmed_at_utc,
+                   ''Custody'',
+                   to_o.short_name,
+                   LEFT(e.item_code + '' custody receipt confirmed (seal verified=''
+                        + CASE WHEN ct.seal_verified = 1 THEN ''Yes'' ELSE ''No'' END + '')'', 500)
+              FROM inv.Custody_Transfer ct
+              JOIN inv.Evidence_Item e   ON e.item_id          = ct.item_id
+              JOIN dbo.Investigation inv ON inv.investigation_id = e.investigation_id
+              JOIN ref.Organization to_o ON to_o.org_id        = ct.to_org_id
+             WHERE inv.incident_id = @p_iid
+               AND ct.receipt_status = ''Confirmed''
+               AND ct.confirmed_at_utc IS NOT NULL
+               AND (@p_role <> ''ForeignRep'' OR e.is_protected = 0);',
+            N'@p_iid INT, @p_role VARCHAR(20)',
+            @p_iid = @incident_id,
+            @p_role = @role;
+    END
+
+    -- 22. Phase 3 Police & Judicial Coordination (Member B B25; §5.10 factual channel)
+    IF OBJECT_ID(N'inv.Police_Judicial_Coordination', N'U') IS NOT NULL
+       AND OBJECT_ID(N'ref.Organization', N'U') IS NOT NULL
+       AND @role <> 'Airline'
+    BEGIN
+        EXEC sys.sp_executesql N'
+            INSERT INTO #timeline (event_time, event_type, actor, details)
+            SELECT pc.exchanged_at_utc,
+                   ''Judicial'',
+                   o.short_name,
+                   LEFT(''§5.10 '' + pc.coord_type
+                        + COALESCE('' ['' + pc.case_ref_no + '']'', '''')
+                        + '': '' + LEFT(CAST(pc.factual_summary AS NVARCHAR(240)), 220), 500)
+              FROM inv.Police_Judicial_Coordination pc
+              JOIN dbo.Investigation inv ON inv.investigation_id = pc.investigation_id
+              JOIN ref.Organization o    ON o.org_id           = pc.authority_org_id
+             WHERE inv.incident_id = @p_iid;',
+            N'@p_iid INT',
+            @p_iid = @incident_id;
+    END
+
+    -- 23. Phase 3 Judicial §5.12 Waivers (Member B B25; Staff + PoliceLiaison)
+    IF OBJECT_ID(N'inv.Judicial_Waiver', N'U') IS NOT NULL
+       AND OBJECT_ID(N'ref.Organization', N'U') IS NOT NULL
+       AND @role IN ('Admin', 'Investigator', 'Officer', 'PoliceLiaison')
+    BEGIN
+        EXEC sys.sp_executesql N'
+            INSERT INTO #timeline (event_time, event_type, actor, details)
+            SELECT COALESCE(jw.decided_at_utc, SYSUTCDATETIME()),
+                   ''Waiver'',
+                   COALESCE(jw.decided_by, o.short_name),
+                   LEFT(''§5.12 Judicial Waiver ['' + jw.court_order_ref + ''] -> '' + jw.status
+                        + '': '' + LEFT(jw.balancing_test_summary, 200), 500)
+              FROM inv.Judicial_Waiver jw
+              JOIN dbo.Investigation inv ON inv.investigation_id = jw.investigation_id
+              JOIN ref.Organization o    ON o.org_id           = jw.requesting_org_id
+             WHERE inv.incident_id = @p_iid;',
+            N'@p_iid INT',
+            @p_iid = @incident_id;
+    END
+
+    -- 24. Phase 3 Delegations §5.1 (Member B B28)
+    IF OBJECT_ID(N'inv.Case_Delegation', N'U') IS NOT NULL
+       AND OBJECT_ID(N'ref.State', N'U') IS NOT NULL
+       AND OBJECT_ID(N'ref.Organization', N'U') IS NOT NULL
+       AND @role <> 'Airline'
+    BEGIN
+        EXEC sys.sp_executesql N'
+            INSERT INTO #timeline (event_time, event_type, actor, details)
+            SELECT cd.delegated_at_utc,
+                   ''Delegation'',
+                   st.iso2,
+                   LEFT(''§5.1 Delegation ('' + cd.delegation_scope + '') -> '' + o.short_name
+                        + COALESCE('' — '' + LEFT(cd.notes, 180), ''''), 500)
+              FROM inv.Case_Delegation cd
+              JOIN dbo.Investigation inv ON inv.investigation_id = cd.investigation_id
+              JOIN ref.State st          ON st.state_id          = cd.from_state_id
+              JOIN ref.Organization o    ON o.org_id             = cd.to_org_id
+             WHERE inv.incident_id = @p_iid;',
+            N'@p_iid INT',
+            @p_iid = @incident_id;
+    END
+
+    -- 25. Phase 3 Family Assistance Briefings (Member B B30 / Doc 9998)
+    IF OBJECT_ID(N'inv.Family_Briefing', N'U') IS NOT NULL
+    BEGIN
+        EXEC sys.sp_executesql N'
+            INSERT INTO #timeline (event_time, event_type, actor, details)
+            SELECT fb.briefed_at_utc,
+                   ''Family'',
+                   fb.conducted_by,
+                   LEFT(''Doc 9998 Family Briefing: '' + fb.briefing_type
+                        + '' ('' + CAST(fb.families_notified_count AS VARCHAR(12)) + '' families)''
+                        + COALESCE('' — '' + LEFT(fb.notes, 180), ''''), 500)
+              FROM inv.Family_Briefing fb
+              JOIN dbo.Investigation inv ON inv.investigation_id = fb.investigation_id
+             WHERE inv.incident_id = @p_iid;',
+            N'@p_iid INT',
+            @p_iid = @incident_id;
+    END
+
+    -- 26. Phase 3 Case Reopenings §5.13 (Member B B26)
+    IF OBJECT_ID(N'inv.Case_Reopen_Log', N'U') IS NOT NULL
+    BEGIN
+        EXEC sys.sp_executesql N'
+            INSERT INTO #timeline (event_time, event_type, actor, details)
+            SELECT cr.reopened_at_utc,
+                   ''Reopen'',
+                   cr.reopened_by,
+                   LEFT(''Case reopened (§5.13) -> '' + cr.reopen_to_stage + '': '' + LEFT(cr.reason, 220), 500)
+              FROM inv.Case_Reopen_Log cr
+              JOIN dbo.Investigation inv ON inv.investigation_id = cr.investigation_id
+             WHERE inv.incident_id = @p_iid;',
+            N'@p_iid INT',
+            @p_iid = @incident_id;
+    END
+
     SELECT event_time, event_type, actor, details
       FROM #timeline
      ORDER BY event_time ASC, event_type ASC;
 END;
 GO
 
-PRINT 'B13 + B21 sp_GetIncidentTimeline updated.';
+PRINT 'B13 + B21 + B31 sp_GetIncidentTimeline updated.';
 GO

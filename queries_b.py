@@ -448,6 +448,108 @@ SELECT iso2, state_name, total_comments, accepted_comments,
   FROM by_state
  ORDER BY acceptance_rank, state_name;""",
     },
+    # ------------------------------------------------------------------
+    # B31 — Phase 3 Queries (Q61–Q65)
+    # ------------------------------------------------------------------
+    {
+        "id": "Q61",
+        "clause": "SUM(CASE...), NULLIF, LEFT JOIN",
+        "question": "Police/Judicial coordination activity and §5.12 waiver approval rate by requesting organisation",
+        "why": "Audits how often §5.12 judicial balancing tests approve or deny access to protected safety records without zero-division errors.",
+        "sql": """SELECT o.short_name, o.name AS authority_name,
+       COUNT(DISTINCT pc.coord_id) AS coordination_logs,
+       COUNT(DISTINCT jw.waiver_id) AS waiver_requests,
+       SUM(CASE WHEN jw.status = 'Approved' THEN 1 ELSE 0 END) AS approved_waivers,
+       SUM(CASE WHEN jw.status = 'Denied' THEN 1 ELSE 0 END) AS denied_waivers,
+       CAST(100.0 * SUM(CASE WHEN jw.status = 'Approved' THEN 1 ELSE 0 END)
+            / NULLIF(COUNT(jw.waiver_id), 0) AS DECIMAL(5,1)) AS approval_pct
+  FROM ref.Organization o
+  LEFT JOIN inv.Police_Judicial_Coordination pc ON pc.authority_org_id = o.org_id
+  LEFT JOIN inv.Judicial_Waiver jw             ON jw.requesting_org_id = o.org_id
+ WHERE pc.coord_id IS NOT NULL OR jw.waiver_id IS NOT NULL
+ GROUP BY o.short_name, o.name
+ ORDER BY waiver_requests DESC, coordination_logs DESC;""",
+    },
+    {
+        "id": "Q62",
+        "clause": "CASE, DATEDIFF, JOIN",
+        "question": "Cases with urgent (§6.8, 14-day SLA) vs standard recommendations and live overdue status",
+        "why": "Highlights emergency Annex 13 §6.8 safety recommendations alongside normal 90-day items so short-fuse hazards get priority tracking.",
+        "sql": """SELECT COALESCE(v.case_number, 'INC-' + CAST(r.incident_id AS VARCHAR(12))) AS case_ref,
+       r.rec_id,
+       CASE WHEN r.is_urgent = 1 THEN 'Urgent (14d §6.8)' ELSE 'Standard (90d)' END AS rec_tier,
+       r.issued_stage,
+       r.status,
+       r.issued_date,
+       r.due_date,
+       DATEDIFF(DAY, CAST(GETDATE() AS DATE), r.due_date) AS days_remaining,
+       CASE WHEN r.status = 'Open' AND r.due_date < CAST(GETDATE() AS DATE) THEN 'OVERDUE'
+            WHEN r.status = 'Open' THEN 'ACTIVE'
+            ELSE r.status END AS sla_state
+  FROM dbo.Safety_Recommendation r
+  LEFT JOIN dbo.Investigation v ON v.incident_id = r.incident_id
+ ORDER BY r.is_urgent DESC, r.due_date ASC, r.rec_id DESC;""",
+    },
+    {
+        "id": "Q63",
+        "clause": "UNION, EXCEPT",
+        "question": "Foreign States notified via State of Citizens (§5.27) compared against State of Design / Manufacture",
+        "why": "Identifies foreign States participating strictly because of citizen casualties who would not otherwise be notified via aircraft manufacture.",
+        "sql": """SELECT st.iso2, st.name AS state_name, CAST('State of Citizens Only' AS VARCHAR(30)) AS participation_basis
+  FROM inv.Citizen_Involvement ci
+  JOIN ref.State st ON st.state_id = ci.state_id
+ WHERE (ci.fatalities > 0 OR ci.serious_injuries > 0)
+EXCEPT
+SELECT st.iso2, st.name, CAST('State of Citizens Only' AS VARCHAR(30))
+  FROM dbo.Aircraft_Type t
+  JOIN ref.Organization o ON o.org_id IN (t.design_org_id, t.manufacture_org_id)
+  JOIN ref.State st       ON st.state_id = o.state_id
+UNION
+SELECT st.iso2, st.name, CAST('Citizen Notice Recorded' AS VARCHAR(30))
+  FROM inv.State_Notification sn
+  JOIN ref.Organization o ON o.org_id   = sn.org_id
+  JOIN ref.State st       ON st.state_id = o.state_id
+ WHERE sn.notified_as = 'State of Citizens'
+ ORDER BY state_name, participation_basis;""",
+    },
+    {
+        "id": "Q64",
+        "clause": "GROUP BY, RANK(), NULLIF",
+        "question": "Consultation comments grouped by draft report section with acceptance vs appended §6.3 rate",
+        "why": "Pinpoints which draft report chapters generate the most State pushback and unaccepted-appended annexes.",
+        "sql": """WITH sec AS (
+    SELECT COALESCE(rc.section_ref, 'Unspecified') AS section_ref,
+           COUNT(*) AS comment_count,
+           SUM(CASE WHEN rc.decision IN ('Accepted', 'Partly Accepted') THEN 1 ELSE 0 END) AS accepted_cnt,
+           SUM(CASE WHEN rc.decision = 'Not Accepted - Appended' THEN 1 ELSE 0 END) AS appended_cnt
+      FROM inv.Report_Comment rc
+     GROUP BY COALESCE(rc.section_ref, 'Unspecified')
+)
+SELECT section_ref, comment_count, accepted_cnt, appended_cnt,
+       CAST(100.0 * accepted_cnt / NULLIF(comment_count, 0) AS DECIMAL(5,1)) AS acceptance_pct,
+       RANK() OVER (ORDER BY comment_count DESC, appended_cnt DESC, section_ref) AS section_rank
+  FROM sec
+ ORDER BY section_rank;""",
+    },
+    {
+        "id": "Q65",
+        "clause": "JOIN, DATEDIFF, ORDER BY",
+        "question": "Reopened investigations (§5.13) showing days elapsed from Final publication/start to reopening",
+        "why": "Provides accountability on post-closure Annex 13 §5.13 reopenings and the new-evidence reasons authorised by Admin.",
+        "sql": """SELECT v.case_number, v.current_stage, cr.reopened_by, cr.reopened_at_utc,
+       cr.reopen_to_stage, cr.reason,
+       COALESCE(DATEDIFF(DAY, fin.published_at, cr.reopened_at_utc),
+                DATEDIFF(DAY, v.start_date, cr.reopened_at_utc)) AS days_since_final_or_open
+  FROM inv.Case_Reopen_Log cr
+  JOIN dbo.Investigation v ON v.investigation_id = cr.investigation_id
+  OUTER APPLY (
+      SELECT TOP 1 r.published_at
+        FROM inv.Report r
+       WHERE r.investigation_id = v.investigation_id AND r.report_type = 'Final'
+       ORDER BY r.version_no DESC
+  ) fin
+ ORDER BY cr.reopened_at_utc DESC, cr.reopen_id DESC;""",
+    },
 ]
 
 BY_ID = {q["id"]: q for q in QUERIES}
