@@ -58,6 +58,7 @@ def _cleanup_case(cur, cid, inc_id):
         cur.execute("DELETE FROM inv.Report WHERE investigation_id = ?", cid)
         cur.execute("DELETE FROM inv.Finding_Evidence WHERE finding_id IN (SELECT finding_id FROM inv.Finding WHERE investigation_id = ?)", cid)
         cur.execute("DELETE FROM inv.Finding WHERE investigation_id = ?", cid)
+        cur.execute("IF OBJECT_ID(N'inv.Family_Briefing', N'U') IS NOT NULL DELETE FROM inv.Family_Briefing WHERE investigation_id = ?", cid)
         cur.execute("DELETE FROM inv.Case_Participant WHERE investigation_id = ?", cid)
         cur.execute("DELETE FROM inv.State_Notification WHERE investigation_id = ?", cid)
         cur.execute("DELETE FROM inv.IIC_History WHERE investigation_id = ?", cid)
@@ -170,6 +171,9 @@ def test_consultation_r7_publish_r8_and_unique_final_r9():
 
         # Decide comment -> Publish succeeds -> FINAL stage
         cur.execute("EXEC inv.sp_DecideComment @comment_id=?, @decision='Accepted', @user='admin'", cmtid)
+        cur.execute("""IF OBJECT_ID(N'inv.Family_Briefing', N'U') IS NOT NULL
+                           INSERT INTO inv.Family_Briefing (investigation_id, briefing_type, conducted_by, families_notified_count)
+                           VALUES (?, 'Pre-Release Final Briefing', 'admin', 1);""", cid)
         cur.execute("""SET NOCOUNT ON; DECLARE @fin INT;
                        EXEC inv.sp_PublishFinalReport @investigation_id=?, @summary_notes='Final published', @report_id=@fin OUTPUT;
                        SELECT @fin;""", cid)
@@ -209,6 +213,9 @@ def test_public_portal_shows_published_hides_drafts(app):
                        EXEC inv.sp_AddFinding @investigation_id=?, @finding_type='Cause',
                             @text='Pytest public portal cause', @finding_id=@fid OUTPUT;""", cid)
         cur.execute("EXEC inv.sp_AdvanceStage @investigation_id=?, @to_stage='CONSULT', @user_role='Admin'", cid)
+        cur.execute("""IF OBJECT_ID(N'inv.Family_Briefing', N'U') IS NOT NULL
+                           INSERT INTO inv.Family_Briefing (investigation_id, briefing_type, conducted_by, families_notified_count)
+                           VALUES (?, 'Pre-Release Final Briefing', 'admin', 1);""", cid)
         cur.execute("""SET NOCOUNT ON; DECLARE @fn INT;
                        EXEC inv.sp_PublishFinalReport @investigation_id=?, @report_id=@fn OUTPUT;
                        SELECT @fn;""", cid)

@@ -56,6 +56,9 @@ def test_close_lock_and_reopen_50451(app):
         cur.execute("""SET NOCOUNT ON; DECLARE @fid INT;
                        EXEC inv.sp_AddFinding @investigation_id=?, @finding_type='Cause',
                             @text='B26 initial cause finding', @finding_id=@fid OUTPUT;""", cid)
+        cur.execute("""IF OBJECT_ID(N'inv.Family_Briefing', N'U') IS NOT NULL
+                           INSERT INTO inv.Family_Briefing (investigation_id, briefing_type, conducted_by, families_notified_count)
+                           VALUES (?, 'Pre-Release Final Briefing', 'admin', 1);""", cid)
         cur.execute("EXEC inv.sp_PublishFinalReport @investigation_id=?", cid)
         cur.execute("EXEC inv.sp_CloseCase @investigation_id=?", cid)
         c.commit()
@@ -105,6 +108,7 @@ def test_close_lock_and_reopen_50451(app):
     finally:
         if cid is not None:
             cur.execute("DELETE FROM inv.Case_Reopen_Log WHERE investigation_id = ?", cid)
+            cur.execute("IF OBJECT_ID(N'inv.Family_Briefing', N'U') IS NOT NULL DELETE FROM inv.Family_Briefing WHERE investigation_id = ?", cid)
             cur.execute("DELETE FROM inv.Finding WHERE investigation_id = ?", cid)
             cur.execute("DELETE FROM inv.Report_Comment WHERE report_id IN (SELECT report_id FROM inv.Report WHERE investigation_id = ?)", cid)
             cur.execute("DELETE FROM inv.Report WHERE investigation_id = ?", cid)

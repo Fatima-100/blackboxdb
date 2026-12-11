@@ -166,11 +166,14 @@
 
     {% if is_admin %}
     <div class="card p-3">
-      <h6>Publish Final Report (Rule R8 / R9)</h6>
+      <h6>Publish Final Report (Rule R8 / R9 / R20)</h6>
       <ul class="list-unstyled small mb-3">
         <li>{{ '✅' if r8_check.has_prelim else '❌' }} Preliminary report issued (50359)</li>
         <li>{{ '✅' if r8_check.has_cause else '❌' }} At least 1 Cause finding recorded (50360)</li>
         <li>{{ '✅' if r8_check.pending_comments == 0 else '❌' }} All consultation comments decided ({{ r8_check.pending_comments }} pending, 50361)</li>
+        {% if r8_check.needs_family_briefing %}
+        <li>{{ '✅' if r8_check.has_family_briefing else '❌' }} Doc 9998 pre-release family briefing (<a href="/case/{{ case.investigation_id }}?tab=family">Family tab</a>, 50453)</li>
+        {% endif %}
         <li>{{ '✅ Published' if r8_check.has_final else '⏳ Not yet published (max 1 Final per case)' }}</li>
       </ul>
       {% if not r8_check.has_final %}

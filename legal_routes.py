@@ -23,6 +23,12 @@ COORD_TYPES = (
     "Parallel Inquiry Notice",
     "Factual Evidence Sharing",
 )
+BRIEFING_TYPES = (
+    "Initial Contact",
+    "Preliminary Briefing",
+    "Interim Update",
+    "Pre-Release Final Briefing",
+)
 
 
 def _exec(sql, args=()):
@@ -329,6 +335,61 @@ def legal_citizens_add(cid):
     return redirect(url_for("case_workspace", cid=cid, tab="legal"))
 
 
+def get_family_tab_context(cid):
+    briefings = []
+    if query("SELECT OBJECT_ID(N'inv.Family_Briefing', N'U') AS oid", one=True)["oid"]:
+        briefings = query(
+            """SELECT briefing_id, investigation_id, briefing_type, briefed_at_utc,
+                      conducted_by, families_notified_count, notes
+                 FROM inv.Family_Briefing
+                WHERE investigation_id = ?
+                ORDER BY briefed_at_utc DESC, briefing_id DESC""",
+            (cid,),
+        )
+    inc_row = query(
+        """SELECT COALESCE(i.fatalities, 0) AS fatalities, i.severity
+             FROM dbo.Investigation v
+             JOIN dbo.Incident i ON i.incident_id = v.incident_id
+            WHERE v.investigation_id = ?""",
+        (cid,),
+        one=True,
+    )
+    fatalities = int(inc_row["fatalities"]) if inc_row else 0
+    closed_row = query("SELECT inv.fn_CaseIsClosed(?) AS is_closed", (cid,), one=True)
+    is_closed = bool(closed_row and closed_row["is_closed"])
+    has_pre_release = any(b["briefing_type"] == "Pre-Release Final Briefing" for b in briefings)
+    role = session.get("role")
+    return dict(
+        family_briefings=briefings,
+        briefing_types=BRIEFING_TYPES,
+        family_fatalities=fatalities,
+        has_pre_release_briefing=has_pre_release,
+        can_record_family=(role in STAFF and not is_closed),
+    )
+
+
+@security.case_access_required
+def case_family_briefing(cid):
+    btype = (request.form.get("briefing_type") or "").strip()
+    fam_count = request.form.get("families_notified_count", type=int)
+    notes = (request.form.get("notes") or "").strip() or None
+    if btype not in BRIEFING_TYPES:
+        flash("Choose a valid Doc 9998 briefing type.", "danger")
+        return redirect(url_for("case_workspace", cid=cid, tab="family"))
+    try:
+        _exec(
+            """SET NOCOUNT ON; DECLARE @bid INT;
+               EXEC inv.sp_RecordFamilyBriefing
+                    @investigation_id=?, @briefing_type=?, @conducted_by=?,
+                    @families_notified_count=?, @notes=?, @briefing_id=@bid OUTPUT;""",
+            (cid, btype, session.get("username"), 0 if fam_count is None else fam_count, notes),
+        )
+        flash(f"Recorded '{btype}' family assistance briefing (Doc 9998).", "success")
+    except pyodbc.Error as e:
+        flash(friendly_error(e, clean(e)), "danger")
+    return redirect(url_for("case_workspace", cid=cid, tab="family"))
+
+
 def register(app, perms):
     perms.update(
         legal_coord_add=COORD_WRITE_ROLES,
@@ -338,6 +399,7 @@ def register(app, perms):
         case_reopen=("Admin",),
         legal_delegate=("Admin",),
         legal_citizens_add=("Admin", "Investigator", "Officer"),
+        case_family_briefing=("Admin", "Investigator", "Officer"),
     )
     app.add_url_rule("/case/<int:cid>/legal/coordination", "legal_coord_add", legal_coord_add, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/legal/waiver/request", "legal_waiver_request", legal_waiver_request, methods=["POST"])
@@ -346,3 +408,4 @@ def register(app, perms):
     app.add_url_rule("/case/<int:cid>/reopen", "case_reopen", case_reopen, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/legal/delegate", "legal_delegate", legal_delegate, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/legal/citizens", "legal_citizens_add", legal_citizens_add, methods=["POST"])
+    app.add_url_rule("/case/<int:cid>/family/briefing", "case_family_briefing", case_family_briefing, methods=["POST"])

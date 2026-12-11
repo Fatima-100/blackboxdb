@@ -790,3 +790,139 @@ GO
 
 PRINT 'objects_p3_b.sql (B25 + B26 + B27 + B28 + B29) done.';
 GO
+
+/* ============================================================================
+   B30 - FAMILY ASSISTANCE & PRE-RELEASE BRIEFING GATE (ICAO DOC 9998 / RULE R20)
+   ============================================================================ */
+
+-- What: records a family assistance briefing for a case (Initial Contact through Pre-Release Final Briefing).
+-- Why:  creates the verifiable Doc 9998 audit trail checked by Rule R20 before fatal Final Report release.
+-- Who:  Member B (B30)
+CREATE OR ALTER PROCEDURE inv.sp_RecordFamilyBriefing
+    @investigation_id        INT,
+    @briefing_type           VARCHAR(40),
+    @conducted_by            VARCHAR(100) = NULL,
+    @families_notified_count INT = 0,
+    @notes                   NVARCHAR(500) = NULL,
+    @briefed_at_utc          DATETIME2(0) = NULL,
+    @briefing_id             INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM dbo.Investigation WHERE investigation_id = @investigation_id)
+        THROW 50352, 'Investigation case not found.', 1;
+    IF inv.fn_CaseIsClosed(@investigation_id) = 1
+        THROW 50364, 'Closed case is read-only: family briefings cannot be recorded.', 1;
+    IF @briefing_type NOT IN ('Initial Contact', 'Preliminary Briefing', 'Interim Update', 'Pre-Release Final Briefing')
+        THROW 50454, 'Invalid briefing_type for family assistance log.', 1;
+    IF ISNULL(@families_notified_count, 0) < 0
+        THROW 50454, 'families_notified_count cannot be negative.', 1;
+
+    INSERT INTO inv.Family_Briefing
+        (investigation_id, briefing_type, briefed_at_utc, conducted_by, families_notified_count, notes)
+    VALUES
+        (@investigation_id,
+         @briefing_type,
+         COALESCE(@briefed_at_utc, SYSUTCDATETIME()),
+         COALESCE(NULLIF(LTRIM(RTRIM(@conducted_by)), ''), CAST(SESSION_CONTEXT(N'app_user') AS VARCHAR(100)), SUSER_SNAME()),
+         ISNULL(@families_notified_count, 0),
+         NULLIF(LTRIM(RTRIM(@notes)), N''));
+
+    SET @briefing_id = CAST(SCOPE_IDENTITY() AS INT);
+END;
+GO
+
+-- What: refreshes inv.sp_PublishFinalReport to enforce Rule R20 (ICAO Doc 9998 family pre-release briefing gate).
+-- Why:  preserves R8/R9 preconditions (50359-50361, ux_one_final_published) and blocks fatal Final publication (50453)
+--       until a 'Pre-Release Final Briefing' exists in inv.Family_Briefing.
+-- Who:  Member B (B18, updated B30)
+CREATE OR ALTER PROCEDURE inv.sp_PublishFinalReport
+    @investigation_id INT,
+    @file_path        VARCHAR(300) = NULL,
+    @sha256           BINARY(32) = NULL,
+    @summary_notes    VARCHAR(1000) = NULL,
+    @published_at     DATETIME2(0) = NULL,
+    @report_id        INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @stage VARCHAR(16), @start_date DATE, @last_draft_id INT, @pub_date DATE, @ver INT, @fatalities INT = 0;
+    BEGIN TRY
+        BEGIN TRAN;
+
+        SELECT @stage = current_stage, @start_date = start_date
+          FROM dbo.Investigation WITH (UPDLOCK, HOLDLOCK)
+         WHERE investigation_id = @investigation_id;
+
+        IF @start_date IS NULL
+            THROW 50352, 'Investigation case not found.', 1;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM inv.Report
+             WHERE investigation_id = @investigation_id AND report_type = 'Preliminary' AND status = 'Published')
+            THROW 50359, 'Cannot publish Final report: a Preliminary report must be issued first (Rule R8).', 1;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM inv.Finding
+             WHERE investigation_id = @investigation_id AND finding_type = 'Cause')
+            THROW 50360, 'Cannot publish Final report: at least one Cause finding must be recorded (Rule R8).', 1;
+
+        SELECT TOP (1) @last_draft_id = report_id
+          FROM inv.Report
+         WHERE investigation_id = @investigation_id AND report_type = 'Draft Final'
+         ORDER BY version_no DESC, report_id DESC;
+
+        IF @last_draft_id IS NOT NULL
+           AND EXISTS (SELECT 1 FROM inv.Report_Comment WHERE report_id = @last_draft_id AND decision = 'Pending')
+            THROW 50361, 'Cannot publish Final report: pending consultation comments must be decided first (Rule R8).', 1;
+
+        SELECT @fatalities = COALESCE(inc.fatalities, 0)
+          FROM dbo.Investigation v
+          JOIN dbo.Incident inc ON inc.incident_id = v.incident_id
+         WHERE v.investigation_id = @investigation_id;
+
+        IF @fatalities > 0
+           AND NOT EXISTS (
+               SELECT 1 FROM inv.Family_Briefing
+                WHERE investigation_id = @investigation_id
+                  AND briefing_type = 'Pre-Release Final Briefing'
+           )
+            THROW 50453, 'Rule R20 (Doc 9998): Victims'' families must receive a pre-release briefing before publishing a fatal Final Report.', 1;
+
+        SET @published_at = COALESCE(@published_at, SYSUTCDATETIME());
+        SET @pub_date = CAST(@published_at AS DATE);
+        IF @pub_date < @start_date SET @pub_date = @start_date;
+
+        IF @last_draft_id IS NOT NULL
+            UPDATE inv.Report SET status = 'Published', published_at = COALESCE(published_at, @published_at)
+             WHERE report_id = @last_draft_id AND status = 'In Consultation';
+
+        SELECT @ver = COALESCE(MAX(version_no), 0) + 1
+          FROM inv.Report WITH (UPDLOCK, HOLDLOCK)
+         WHERE investigation_id = @investigation_id AND report_type = 'Final';
+
+        INSERT INTO inv.Report (investigation_id, report_type, version_no, status, issued_at, published_at, file_path, sha256, summary_notes)
+        VALUES (@investigation_id, 'Final', @ver, 'Published', @published_at, @published_at, @file_path, @sha256, @summary_notes);
+
+        SET @report_id = CAST(SCOPE_IDENTITY() AS INT);
+
+        IF @stage = 'CONSULT'
+            EXEC inv.sp_AdvanceStage @investigation_id = @investigation_id, @to_stage = 'FINAL',
+                 @user_role = 'Admin', @note = 'Final report published', @changed_at = @published_at;
+
+        UPDATE dbo.Investigation
+           SET end_date = COALESCE(end_date, @pub_date)
+         WHERE investigation_id = @investigation_id;
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+
+PRINT 'objects_p3_b.sql (B25 + B26 + B27 + B28 + B29 + B30) done.';
+GO

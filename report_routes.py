@@ -126,6 +126,23 @@ def get_reports_tab_context(cid):
         1 for c in comments if last_draft and c["report_id"] == last_draft["report_id"] and c["decision"] == "Pending"
     )
     has_final = any(r["report_type"] == "Final" and r["status"] == "Published" for r in reports)
+    fat_row = query(
+        """SELECT COALESCE(i.fatalities, 0) AS fatalities
+             FROM dbo.Investigation v
+             JOIN dbo.Incident i ON i.incident_id = v.incident_id
+            WHERE v.investigation_id = ?""",
+        (cid,),
+        one=True,
+    )
+    needs_family_briefing = bool(fat_row and int(fat_row["fatalities"]) > 0)
+    has_family_briefing = not needs_family_briefing
+    if needs_family_briefing and query("SELECT OBJECT_ID(N'inv.Family_Briefing', N'U') AS oid", one=True)["oid"]:
+        fb_row = query(
+            "SELECT COUNT(*) AS n FROM inv.Family_Briefing WHERE investigation_id = ? AND briefing_type = 'Pre-Release Final Briefing'",
+            (cid,),
+            one=True,
+        )
+        has_family_briefing = bool(fb_row and fb_row["n"] > 0)
 
     return dict(
         reports=reports,
@@ -141,6 +158,8 @@ def get_reports_tab_context(cid):
             has_cause=has_cause,
             pending_comments=pending_comments,
             has_final=has_final,
+            needs_family_briefing=needs_family_briefing,
+            has_family_briefing=has_family_briefing,
         ),
         can_issue_reports=role in STAFF,
         is_admin=role == "Admin",

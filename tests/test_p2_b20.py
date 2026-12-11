@@ -200,6 +200,9 @@ def test_close_case_50363_and_r10_locks():
         cur.execute("""SET NOCOUNT ON; DECLARE @fid INT;
                        EXEC inv.sp_AddFinding @investigation_id=?, @finding_type='Cause',
                             @text='B20 close test cause', @finding_id=@fid OUTPUT;""", cid)
+        cur.execute("""IF OBJECT_ID(N'inv.Family_Briefing', N'U') IS NOT NULL
+                           INSERT INTO inv.Family_Briefing (investigation_id, briefing_type, conducted_by, families_notified_count)
+                           VALUES (?, 'Pre-Release Final Briefing', 'admin', 1);""", cid)
         cur.execute("EXEC inv.sp_PublishFinalReport @investigation_id=?", cid)
         cur.execute("""SET NOCOUNT ON; DECLARE @rid INT;
                        EXEC dbo.sp_IssueRecommendation @incident_id=?, @airline_id=NULL,

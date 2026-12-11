@@ -160,3 +160,29 @@ GO
 
 PRINT 'schema_p3_legal_case.sql (B25 + B26 + B28) done.';
 GO
+
+-- What: records ICAO Doc 9998 family assistance contacts and pre-release Final Report briefings (Rule R20).
+-- Why:  fatal Final Report publication requires at least one 'Pre-Release Final Briefing' record (error 50453).
+-- Who:  Member B (B30)
+IF OBJECT_ID(N'inv.Family_Briefing', N'U') IS NULL
+BEGIN
+    CREATE TABLE inv.Family_Briefing (
+        briefing_id             INT IDENTITY(1,1) NOT NULL CONSTRAINT pk_family_briefing PRIMARY KEY,
+        investigation_id        INT          NOT NULL CONSTRAINT fk_fb_case REFERENCES dbo.Investigation(investigation_id),
+        briefing_type           VARCHAR(40)  NOT NULL,
+        briefed_at_utc          DATETIME2(0) NOT NULL CONSTRAINT df_fb_at DEFAULT SYSUTCDATETIME(),
+        conducted_by            VARCHAR(100) NOT NULL,
+        families_notified_count INT          NOT NULL CONSTRAINT df_fb_cnt DEFAULT 0,
+        notes                   NVARCHAR(500) NULL,
+        CONSTRAINT ck_fb_type CHECK (briefing_type IN (
+            'Initial Contact', 'Preliminary Briefing', 'Interim Update', 'Pre-Release Final Briefing'
+        )),
+        CONSTRAINT ck_fb_cnt CHECK (families_notified_count >= 0)
+    );
+    CREATE INDEX ix_family_briefing_inv
+        ON inv.Family_Briefing(investigation_id, briefing_type, briefed_at_utc DESC);
+END
+GO
+
+PRINT 'schema_p3_legal_case.sql (B25 + B26 + B28 + B30) done.';
+GO
