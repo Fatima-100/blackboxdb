@@ -97,3 +97,27 @@ GO
 
 PRINT 'alter_p3_b.sql (B25 + B27 + B28) done.';
 GO
+
+/* ---------- B29: Report_Comment section-level redlines (§6.3) ---------- */
+
+-- What: add section_ref, page_no, and authority_response to inv.Report_Comment.
+-- Why:  Annex 13 §6.3 consultation tracks exact report section/page feedback and appends unaccepted
+--       comments (with authority justification) to the Final Report via inv.v_report_consultation_annex.
+-- Who:  Member B (B29)
+IF COL_LENGTH(N'inv.Report_Comment', N'section_ref') IS NULL
+    ALTER TABLE inv.Report_Comment ADD section_ref VARCHAR(40) NULL;
+
+IF COL_LENGTH(N'inv.Report_Comment', N'page_no') IS NULL
+    ALTER TABLE inv.Report_Comment ADD page_no INT NULL;
+
+IF COL_LENGTH(N'inv.Report_Comment', N'authority_response') IS NULL
+    ALTER TABLE inv.Report_Comment ADD authority_response NVARCHAR(1000) NULL;
+GO
+
+IF OBJECT_ID(N'inv.ck_comment_page_pos', N'C') IS NULL
+    ALTER TABLE inv.Report_Comment
+        ADD CONSTRAINT ck_comment_page_pos CHECK (page_no IS NULL OR page_no > 0);
+GO
+
+PRINT 'alter_p3_b.sql (B25 + B27 + B28 + B29) done.';
+GO

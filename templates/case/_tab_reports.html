@@ -44,6 +44,12 @@
                   <button class="btn btn-sm btn-outline-primary">Send for Consultation</button>
                 </form>
                 {% endif %}
+                {% if r.report_type == 'Draft Final' %}
+                <div class="mt-1">
+                  <a class="btn btn-sm btn-outline-secondary py-0 px-1" href="/case/{{ case.investigation_id }}/report/{{ r.report_id }}/annex">Annex &sect;6.3</a>
+                  <a class="btn btn-sm btn-outline-secondary py-0 px-1" href="/case/{{ case.investigation_id }}/report/{{ r.report_id }}/annex?format=json">JSON</a>
+                </div>
+                {% endif %}
               </td>
             </tr>
             {% else %}
@@ -64,7 +70,14 @@
             <tr>
               <td class="small">{{ c.report_type }} v{{ c.version_no }}</td>
               <td class="small"><strong>{{ c.org_short_name }}</strong><br>{{ c.person_name }}</td>
-              <td class="small">{{ c.comment_text }}<div class="text-muted">{{ c.received_at }}</div></td>
+              <td class="small">
+                {% if c.section_ref or c.page_no %}
+                  <span class="badge bg-light text-dark border mb-1">{{ c.section_ref or '' }}{% if c.page_no %} p.{{ c.page_no }}{% endif %}</span><br>
+                {% endif %}
+                {{ c.comment_text }}
+                {% if c.authority_response %}<div class="text-primary mt-1"><i>Authority response:</i> {{ c.authority_response }}</div>{% endif %}
+                <div class="text-muted">{{ c.received_at }}</div>
+              </td>
               <td>
                 <span class="badge {{ 'bg-success' if c.decision == 'Accepted' else ('bg-info text-dark' if c.decision == 'Partly Accepted' else ('bg-secondary' if c.decision == 'Not Accepted - Appended' else 'bg-warning text-dark')) }}">
                   {{ c.decision }}
@@ -73,13 +86,16 @@
               </td>
               <td>
                 {% if can_issue_reports %}
-                <form method="post" action="/case/{{ case.investigation_id }}/comments/{{ c.comment_id }}/decide" class="d-flex gap-1">
-                  <select name="decision" class="form-select form-select-sm" style="width:155px">
-                    {% for d in comment_decisions %}
-                    <option value="{{ d }}" {{ 'selected' if c.decision == d }}>{{ d }}</option>
-                    {% endfor %}
-                  </select>
-                  <button class="btn btn-sm btn-outline-dark">Save</button>
+                <form method="post" action="/case/{{ case.investigation_id }}/comments/{{ c.comment_id }}/decide" class="d-flex flex-column gap-1">
+                  <div class="d-flex gap-1">
+                    <select name="decision" class="form-select form-select-sm" style="width:155px">
+                      {% for d in comment_decisions %}
+                      <option value="{{ d }}" {{ 'selected' if c.decision == d }}>{{ d }}</option>
+                      {% endfor %}
+                    </select>
+                    <button class="btn btn-sm btn-outline-dark">Save</button>
+                  </div>
+                  <input name="authority_response" class="form-control form-control-sm" value="{{ c.authority_response or '' }}" placeholder="Authority rationale (for §6.3 annex)">
                 </form>
                 {% endif %}
               </td>
@@ -94,14 +110,20 @@
       {% if active_consult and consult_open and comment_participants %}
       <form method="post" action="/case/{{ case.investigation_id }}/reports/{{ active_consult.report_id }}/comment" class="border-top mt-3 pt-3 row g-2">
         <div class="col-12"><label class="form-label small fw-semibold mb-0">Submit Consultation Comment (window closes {{ active_consult.consult_deadline }})</label></div>
-        <div class="col-md-5">
+        <div class="col-md-4">
           <select name="participant_id" class="form-select form-select-sm" required>
             {% for p in comment_participants %}
             <option value="{{ p.participant_id }}">{{ p.org_short_name }} &mdash; {{ p.person_name }} ({{ p.role }})</option>
             {% endfor %}
           </select>
         </div>
-        <div class="col-md-5">
+        <div class="col-md-2">
+          <input name="section_ref" class="form-control form-control-sm" placeholder="Section (e.g. §2.4)">
+        </div>
+        <div class="col-md-1">
+          <input type="number" min="1" name="page_no" class="form-control form-control-sm" placeholder="Pg">
+        </div>
+        <div class="col-md-3">
           <input name="comment_text" class="form-control form-control-sm" placeholder="Technical comment on Draft Final..." required>
         </div>
         <div class="col-md-2">

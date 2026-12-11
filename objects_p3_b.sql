@@ -696,3 +696,97 @@ GO
 
 PRINT 'objects_p3_b.sql (B25 + B26 + B27 + B28) done.';
 GO
+
+/* ============================================================================
+   B29 - SECTION-LEVEL CONSULTATION REDLINES & APPENDIX EXPORT (ANNEX 13 §6.3)
+   ============================================================================ */
+
+-- What: refresh inv.sp_AddReportComment with optional section_ref and page_no parameters.
+-- Why:  preserves Phase 2 positional/named parameter compatibility while tagging comments to exact sections.
+-- Who:  Member B (B29)
+CREATE OR ALTER PROCEDURE inv.sp_AddReportComment
+    @report_id      INT,
+    @participant_id INT,
+    @text           NVARCHAR(2000),
+    @received_at    DATETIME2(0) = NULL,
+    @comment_id     INT = NULL OUTPUT,
+    @section_ref    VARCHAR(40) = NULL,
+    @page_no        INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @r_inv INT, @p_inv INT;
+    SELECT @r_inv = investigation_id FROM inv.Report WHERE report_id = @report_id;
+    SELECT @p_inv = investigation_id FROM inv.Case_Participant WHERE participant_id = @participant_id;
+
+    IF @r_inv IS NULL OR @p_inv IS NULL OR @r_inv <> @p_inv
+        THROW 50357, 'Participant does not belong to the same case as this report.', 1;
+    IF LEN(LTRIM(RTRIM(ISNULL(@text, N'')))) = 0
+        THROW 50357, 'Comment text cannot be empty.', 1;
+    IF @page_no IS NOT NULL AND @page_no <= 0
+        THROW 50357, 'Page number must be a positive integer.', 1;
+
+    INSERT INTO inv.Report_Comment (report_id, participant_id, received_at, comment_text, section_ref, page_no)
+    VALUES (@report_id, @participant_id, COALESCE(@received_at, SYSUTCDATETIME()), LTRIM(RTRIM(@text)),
+            NULLIF(LTRIM(RTRIM(@section_ref)), ''), @page_no);
+
+    SET @comment_id = CAST(SCOPE_IDENTITY() AS INT);
+END;
+GO
+
+-- What: refresh inv.sp_DecideComment to store optional authority_response alongside decision.
+-- Why:  documents the authority's written rationale when comments are accepted, partly accepted, or appended.
+-- Who:  Member B (B29)
+CREATE OR ALTER PROCEDURE inv.sp_DecideComment
+    @comment_id         INT,
+    @decision           VARCHAR(30),
+    @user               VARCHAR(100) = NULL,
+    @authority_response NVARCHAR(1000) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM inv.Report_Comment WHERE comment_id = @comment_id)
+        THROW 50357, 'Consultation comment not found.', 1;
+
+    UPDATE inv.Report_Comment
+       SET decision           = @decision,
+           decided_by         = COALESCE(NULLIF(LTRIM(RTRIM(@user)), ''), CAST(SESSION_CONTEXT(N'app_user') AS VARCHAR(100)), SUSER_SNAME()),
+           decided_at         = SYSUTCDATETIME(),
+           authority_response = COALESCE(NULLIF(LTRIM(RTRIM(@authority_response)), N''), authority_response)
+     WHERE comment_id = @comment_id;
+END;
+GO
+
+-- What: view returning all 'Not Accepted - Appended' consultation comments ordered by report section and page (§6.3).
+-- Why:  annex 13 §6.3 requires appending unaccepted participating-State comments to the Final Report.
+-- Who:  Member B (B29)
+CREATE OR ALTER VIEW inv.v_report_consultation_annex
+AS
+SELECT rc.comment_id,
+       rc.report_id,
+       r.investigation_id,
+       v.case_number,
+       r.report_type,
+       r.version_no,
+       rc.section_ref,
+       rc.page_no,
+       o.short_name AS org_short_name,
+       o.name       AS org_name,
+       st.name      AS state_name,
+       cp.person_name,
+       rc.comment_text,
+       rc.decision,
+       rc.authority_response,
+       rc.decided_by,
+       rc.decided_at
+  FROM inv.Report_Comment rc
+  JOIN inv.Report r            ON r.report_id         = rc.report_id
+  JOIN dbo.Investigation v   ON v.investigation_id  = r.investigation_id
+  JOIN inv.Case_Participant cp ON cp.participant_id   = rc.participant_id
+  JOIN ref.Organization o      ON o.org_id            = cp.org_id
+  LEFT JOIN ref.State st       ON st.state_id         = o.state_id
+ WHERE rc.decision = 'Not Accepted - Appended';
+GO
+
+PRINT 'objects_p3_b.sql (B25 + B26 + B27 + B28 + B29) done.';
+GO
