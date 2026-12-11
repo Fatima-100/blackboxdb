@@ -242,6 +242,15 @@ def case_workspace(cid):
             ORDER BY ih.from_date DESC, ih.iic_history_id DESC""",
         (cid,),
     )
+    reopen_logs = []
+    try:
+        if query("SELECT OBJECT_ID(N'inv.Case_Reopen_Log', N'U') AS oid", one=True)["oid"]:
+            reopen_logs = query(
+                "SELECT * FROM inv.Case_Reopen_Log WHERE investigation_id = ? ORDER BY reopened_at_utc DESC, reopen_id DESC",
+                (cid,),
+            )
+    except Exception:
+        reopen_logs = []
 
     notices = query(
         """SELECT w.org_id, w.org_short_name, w.org_name, w.state_name, w.notified_as,
@@ -337,6 +346,7 @@ def case_workspace(cid):
         stage_history=stage_history,
         next_stages=next_stages,
         iic_history=iic_history,
+        reopen_logs=reopen_logs,
         notices=notices,
         participants=participants,
         reps=reps,

@@ -247,14 +247,31 @@ def legal_evidence_inspect(cid, item_id):
     )
 
 
+def case_reopen(cid):
+    reason = (request.form.get("reason") or "").strip()
+    try:
+        _exec(
+            """SET NOCOUNT ON; DECLARE @rid INT;
+               EXEC inv.sp_ReopenCase
+                    @investigation_id=?, @reason=?, @user_role=?, @user=?, @reopen_id=@rid OUTPUT;""",
+            (cid, reason, session.get("role"), session.get("username")),
+        )
+        flash("Case formally reopened to ANALYSIS stage under Annex 13 §5.13.", "warning")
+    except pyodbc.Error as e:
+        flash(friendly_error(e, clean(e)), "danger")
+    return redirect(url_for("case_workspace", cid=cid, tab="overview"))
+
+
 def register(app, perms):
     perms.update(
         legal_coord_add=COORD_WRITE_ROLES,
         legal_waiver_request=WAIVER_REQ_ROLES,
         legal_waiver_decide=("Admin",),
         legal_evidence_inspect=("Admin", "Investigator", "Officer", "PoliceLiaison"),
+        case_reopen=("Admin",),
     )
     app.add_url_rule("/case/<int:cid>/legal/coordination", "legal_coord_add", legal_coord_add, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/legal/waiver/request", "legal_waiver_request", legal_waiver_request, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/legal/waiver/<int:wid>/decide", "legal_waiver_decide", legal_waiver_decide, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/legal/evidence/<int:item_id>", "legal_evidence_inspect", legal_evidence_inspect)
+    app.add_url_rule("/case/<int:cid>/reopen", "case_reopen", case_reopen, methods=["POST"])

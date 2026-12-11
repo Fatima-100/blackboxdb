@@ -260,3 +260,78 @@ GO
 
 PRINT 'objects_p3_b.sql (B25 part) done.';
 GO
+
+/* ============================================================================
+   B26 - CASE REOPENING (ANNEX 13 §5.13)
+   ============================================================================ */
+
+-- What: formally reopens a CLOSED investigation case back to ANALYSIS when new and significant evidence emerges.
+-- Why:  enforces Rule R18 (50451): Admin role + CLOSED stage + non-empty justification; logs inv.Case_Reopen_Log,
+--       clears Investigation.end_date, reopens Incident.status, and automatically unlocks Rule R10 triggers via fn_CaseIsClosed.
+-- Who:  Member B (B26)
+CREATE OR ALTER PROCEDURE inv.sp_ReopenCase
+    @investigation_id INT,
+    @reason           NVARCHAR(1000),
+    @user_role        VARCHAR(20) = 'Admin',
+    @user             VARCHAR(100) = NULL,
+    @reopen_to_stage  VARCHAR(16) = 'ANALYSIS',
+    @reopen_id        INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @stage VARCHAR(16), @inc_id INT, @note VARCHAR(300);
+    BEGIN TRY
+        BEGIN TRAN;
+
+        IF ISNULL(@user_role, '') <> 'Admin'
+            THROW 50451, 'Rule R18 (§5.13): Only Admin may reopen a closed investigation case.', 1;
+
+        IF LEN(LTRIM(RTRIM(ISNULL(@reason, N'')))) = 0
+            THROW 50451, 'Rule R18 (§5.13): Reopening a closed case requires a written new-evidence justification.', 1;
+
+        IF ISNULL(@reopen_to_stage, '') <> 'ANALYSIS'
+            THROW 50451, 'Rule R18 (§5.13): Closed cases reopen into the ANALYSIS stage.', 1;
+
+        SELECT @stage = current_stage, @inc_id = incident_id
+          FROM dbo.Investigation WITH (UPDLOCK, HOLDLOCK)
+         WHERE investigation_id = @investigation_id;
+
+        IF @inc_id IS NULL
+            THROW 50352, 'Investigation case not found.', 1;
+
+        IF ISNULL(@stage, '') <> 'CLOSED'
+            THROW 50451, 'Rule R18 (§5.13): Only a CLOSED investigation case can be reopened.', 1;
+
+        SET @user = COALESCE(NULLIF(LTRIM(RTRIM(@user)), ''), CAST(SESSION_CONTEXT(N'app_user') AS VARCHAR(100)), SUSER_SNAME());
+        SET @note = LEFT('Reopened (§5.13): ' + LTRIM(RTRIM(@reason)), 300);
+
+        INSERT INTO inv.Case_Reopen_Log (investigation_id, reopened_by, reason, reopen_to_stage)
+        VALUES (@investigation_id, @user, LTRIM(RTRIM(@reason)), @reopen_to_stage);
+        SET @reopen_id = CAST(SCOPE_IDENTITY() AS INT);
+
+        EXEC inv.sp_AdvanceStage
+            @investigation_id = @investigation_id,
+            @to_stage         = @reopen_to_stage,
+            @user_role        = 'Admin',
+            @note             = @note;
+
+        UPDATE dbo.Investigation
+           SET end_date = NULL
+         WHERE investigation_id = @investigation_id;
+
+        UPDATE dbo.Incident
+           SET status = 'Under Investigation'
+         WHERE incident_id = @inc_id;
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+
+PRINT 'objects_p3_b.sql (B25 + B26) done.';
+GO

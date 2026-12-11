@@ -80,3 +80,39 @@ GO
 
 PRINT 'schema_p3_legal_case.sql (B25 part) done.';
 GO
+
+/* ============================================================================
+   B26 - CASE REOPENING (§5.13) & ADDENDUM LIFECYCLE
+   ============================================================================ */
+
+-- What: permanent audit log recording every formal reopening of a CLOSED case under Annex 13 §5.13.
+-- Why:  Rule R18 (50451): closing a case locks it read-only (Rule R10); reopening requires Admin authority and a
+--       written "new and significant evidence" justification so historical accountability is preserved.
+-- Who:  Member B (B26)
+IF OBJECT_ID(N'inv.Case_Reopen_Log', N'U') IS NULL
+BEGIN
+    CREATE TABLE inv.Case_Reopen_Log (
+        reopen_id        INT            IDENTITY(1,1) CONSTRAINT pk_case_reopen PRIMARY KEY,
+        investigation_id INT            NOT NULL CONSTRAINT fk_reopen_case  REFERENCES dbo.Investigation(investigation_id),
+        reopened_at_utc  DATETIME2(0)   NOT NULL CONSTRAINT df_reopen_at    DEFAULT SYSUTCDATETIME(),
+        reopened_by      VARCHAR(100)   NOT NULL,
+        reason           NVARCHAR(1000) NOT NULL,
+        reopen_to_stage  VARCHAR(16)    NOT NULL CONSTRAINT df_reopen_stage DEFAULT 'ANALYSIS'
+                                                 CONSTRAINT fk_reopen_stage REFERENCES ref.Case_Stage(stage_code)
+    );
+END
+GO
+
+-- Add CLOSED -> ANALYSIS transition (Admin only) to the data-driven Stage_Transition table
+MERGE ref.Stage_Transition AS t
+USING (VALUES
+    ('CLOSED', 'ANALYSIS', 'Admin', 'Case reopened due to new and significant evidence (Annex 13 §5.13)')
+) AS s (from_stage, to_stage, allowed_role, note)
+ON t.from_stage = s.from_stage AND t.to_stage = s.to_stage
+WHEN MATCHED THEN UPDATE SET allowed_role = s.allowed_role, note = s.note
+WHEN NOT MATCHED THEN INSERT (from_stage, to_stage, allowed_role, note)
+                      VALUES (s.from_stage, s.to_stage, s.allowed_role, s.note);
+GO
+
+PRINT 'schema_p3_legal_case.sql (B25 + B26) done.';
+GO

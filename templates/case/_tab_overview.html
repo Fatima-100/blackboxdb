@@ -40,6 +40,22 @@
           <button class="btn btn-dark btn-sm text-nowrap">Close Case (Archive)</button>
         </div>
       </form>
+      {% elif role == 'Admin' and case.current_stage == 'CLOSED' %}
+      <form method="post" action="/case/{{ case.investigation_id }}/reopen" class="border-top mt-3 pt-3">
+        <label class="form-label small fw-semibold text-danger">Reopen Closed Case (Annex 13 &sect;5.13 &mdash; Admin only)</label>
+        <div class="d-flex gap-2">
+          <input name="reason" class="form-control form-control-sm" required placeholder="New and significant evidence justification...">
+          <button class="btn btn-warning btn-sm text-nowrap">Reopen Case</button>
+        </div>
+      </form>
+      {% endif %}
+      {% if reopen_logs %}
+      <div class="border-top mt-3 pt-2 small">
+        <b class="text-danger">Case Reopening History (&sect;5.13):</b>
+        {% for rl in reopen_logs %}
+          <div class="text-muted">{{ rl.reopened_at_utc }} by <b>{{ rl.reopened_by }}</b> &rarr; {{ rl.reopen_to_stage }}: {{ rl.reason }}</div>
+        {% endfor %}
+      </div>
       {% endif %}
     </div>
   </div>
