@@ -135,6 +135,25 @@
   </tr>
  {% else %}<tr><td colspan="7" class="text-muted">No open recommendations addressed to your organisation.</td></tr>{% endfor %}</table></div>
 
+{# ======================= POLICE / JUDICIAL LIAISON ======================= #}
+{% elif role == 'PoliceLiaison' %}
+<div class="alert alert-warning small">Annex 13 &sect;5.10 / &sect;5.12 Liaison Portal: factual coordination only; protected cockpit voice and eyewitness records remain sealed unless a Judicial Waiver is approved.</div>
+<section class="strip mb-4">
+  <div><div class="num">{{ cases|length }}</div><div class="lbl">coordinated cases</div></div>
+  <div><div class="num">{{ waivers|length }}</div><div class="lbl">&sect;5.12 waiver requests</div></div>
+  <a href="/cases" class="text-decoration-none text-reset"><div class="num">&rarr;</div><div class="lbl">open case board</div></a>
+</section>
+<div class="row g-3">
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>Coordinated Cases (&sect;5.10)</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>Case</th><th>Stage</th><th>Location</th><th>Date</th></tr></thead>
+  {% for c in cases %}<tr><td><a href="/case/{{ c.investigation_id }}?tab=legal">{{ c.case_number or ('#' ~ c.investigation_id) }}</a></td><td>{{ c.current_stage }}</td><td>{{ c.location }}</td><td>{{ c.incident_date }}</td></tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No coordinated cases linked to your authority.</td></tr>{% endfor %}</table></div></div>
+ <div class="col-lg-6"><div class="card p-3 h-100"><h6>&sect;5.12 Judicial Waiver Status</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>Case</th><th>Order Ref</th><th>Target</th><th>Status</th></tr></thead>
+  {% for w in waivers %}<tr><td><a href="/case/{{ w.investigation_id }}?tab=legal">{{ w.case_number or ('#' ~ w.investigation_id) }}</a></td><td><code>{{ w.court_order_ref }}</code></td><td>{{ w.item_code or '-' }}</td><td><span class="badge bg-{{ 'success' if w.status=='Approved' else ('warning text-dark' if w.status=='Requested' else 'danger') }}">{{ w.status }}</span></td></tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No waiver requests logged.</td></tr>{% endfor %}</table></div></div>
+</div>
+
 {# ======================= AIRLINE ======================= #}
 {% else %}
 <section class="strip mb-4">

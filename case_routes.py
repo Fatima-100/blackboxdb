@@ -13,8 +13,8 @@ from errors import friendly_error
 import security
 
 STAFF = ("Admin", "Investigator", "Officer")
-ALL_ROLES = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator")
-VALID_TABS = ("overview", "participants", "notices", "evidence", "findings", "reports", "recs", "icao", "timeline")
+ALL_ROLES = ("Admin", "Investigator", "Officer", "Airline", "ForeignRep", "Regulator", "PoliceLiaison")
+VALID_TABS = ("overview", "scene", "injuries", "participants", "notices", "evidence", "findings", "reports", "recs", "icao", "legal", "family", "timeline")
 
 
 def _exec_write(sql, args=(), fetch_one=False):
@@ -286,15 +286,25 @@ def case_workspace(cid):
     ]
 
     slots = {
+        "scene": _has_template("case/_tab_scene.html"),
+        "injuries": _has_template("case/_tab_injuries.html"),
         "evidence": _has_template("case/_tab_evidence.html"),
         "findings": _has_template("case/_tab_findings.html"),
         "reports": _has_template("case/_tab_reports.html"),
         "recs": _has_template("case/_tab_recs.html"),
         "icao": _has_template("case/_tab_icao.html"),
+        "legal": _has_template("case/_tab_legal.html"),
+        "family": _has_template("case/_tab_family.html"),
     }
     extra_ctx = {}
     try:
-        if tab == "evidence" and slots["evidence"]:
+        if tab == "scene" and slots["scene"]:
+            import scene_routes
+            extra_ctx.update(scene_routes.get_scene_tab_context(cid))
+        elif tab == "injuries" and slots["injuries"]:
+            import scene_routes
+            extra_ctx.update(scene_routes.get_injuries_tab_context(cid))
+        elif tab == "evidence" and slots["evidence"]:
             import evidence_routes
             extra_ctx.update(evidence_routes.get_evidence_tab_context(cid))
         elif tab == "findings" and slots["findings"]:
@@ -309,6 +319,13 @@ def case_workspace(cid):
         elif tab == "icao" and slots["icao"]:
             import icao_routes
             extra_ctx.update(icao_routes.get_icao_tab_context(cid))
+        elif tab == "legal" and slots["legal"]:
+            import legal_routes
+            extra_ctx.update(legal_routes.get_legal_tab_context(cid))
+        elif tab == "family" and slots["family"]:
+            import legal_routes
+            if hasattr(legal_routes, "get_family_tab_context"):
+                extra_ctx.update(legal_routes.get_family_tab_context(cid))
     except pyodbc.Error as e:
         flash(friendly_error(e, clean(e)), "danger")
 
@@ -433,7 +450,7 @@ def case_close(cid):
 
 def register(app, perms):
     perms.update(
-        cases_board=("Admin", "Investigator", "Officer", "ForeignRep", "Regulator"),
+        cases_board=("Admin", "Investigator", "Officer", "ForeignRep", "Regulator", "PoliceLiaison"),
         case_open=STAFF,
         case_workspace=ALL_ROLES,
         case_advance=STAFF,

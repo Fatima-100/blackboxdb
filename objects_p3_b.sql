@@ -1,0 +1,262 @@
+/* ============================================================================
+   objects_p3_b.sql  -  B25-B30: Phase 3 Legal/Judicial Wall, Case Reopening,
+                        Urgent Recommendations, Delegation, Consultation Annex &
+                        Family Briefing Procedures (Member B)
+   Run order: after alter_p3_b.sql; BEFORE objects_p3_a.sql.
+   Safe to run twice (CREATE OR ALTER on all views, functions, procs, triggers).
+   Error codes (Member B P3 range 50450-50499):
+     50450 - Police / Judicial waiver rule (Rule R17: Admin-only decision or invalid target)
+     50451 - Case reopening (§5.13 / Rule R18: Admin role, CLOSED stage, and written reason required)
+     50452 - Urgent recommendation (§6.8 / Rule R19: only during active investigation stages)
+     50453 - Family briefing gate (Doc 9998 / Rule R20: fatal Final Report requires briefing)
+     50454 - Invalid delegation or citizen-involvement parameters
+   ============================================================================ */
+USE blackboxdb;
+GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+/* ============================================================================
+   B25 - POLICE & JUDICIAL COORDINATION, §5.12 WAIVERS & ACCESS SCOPING
+   ============================================================================ */
+
+-- What: checks whether a PoliceLiaison user currently holds an Approved, unexpired Annex 13 §5.12 waiver
+--       for a specific protected evidence item.
+-- Why:  Contract D6 -> Member A: inv.sp_GetEvidenceItem calls this function when role = 'PoliceLiaison'
+--       (Rule R17); revoking or expiring the waiver immediately closes access again.
+-- Who:  Member B (B25)
+CREATE OR ALTER FUNCTION inv.fn_HasJudicialWaiver (
+    @item_id INT,
+    @user_id INT
+)
+RETURNS BIT
+AS
+BEGIN
+    DECLARE @org_id INT, @role VARCHAR(20);
+    SELECT @org_id = org_id, @role = role
+      FROM dbo.Users
+     WHERE user_id = @user_id AND is_active = 1;
+
+    IF @role <> 'PoliceLiaison' OR @org_id IS NULL OR @item_id IS NULL
+        RETURN 0;
+
+    IF EXISTS (
+        SELECT 1
+          FROM inv.Judicial_Waiver w
+         WHERE w.item_id           = @item_id
+           AND w.requesting_org_id = @org_id
+           AND w.status            = 'Approved'
+           AND (w.expires_at_utc IS NULL OR w.expires_at_utc > SYSUTCDATETIME())
+    )
+        RETURN 1;
+
+    RETURN 0;
+END;
+GO
+
+-- What: checks whether a PoliceLiaison user holds an Approved, unexpired §5.12 waiver for a witness statement.
+-- Why:  mirrors inv.fn_HasJudicialWaiver for inv.Witness_Statement protection.
+-- Who:  Member B (B25)
+CREATE OR ALTER FUNCTION inv.fn_HasStatementWaiver (
+    @statement_id INT,
+    @user_id      INT
+)
+RETURNS BIT
+AS
+BEGIN
+    DECLARE @org_id INT, @role VARCHAR(20);
+    SELECT @org_id = org_id, @role = role
+      FROM dbo.Users
+     WHERE user_id = @user_id AND is_active = 1;
+
+    IF @role <> 'PoliceLiaison' OR @org_id IS NULL OR @statement_id IS NULL
+        RETURN 0;
+
+    IF EXISTS (
+        SELECT 1
+          FROM inv.Judicial_Waiver w
+         WHERE w.statement_id      = @statement_id
+           AND w.requesting_org_id = @org_id
+           AND w.status            = 'Approved'
+           AND (w.expires_at_utc IS NULL OR w.expires_at_utc > SYSUTCDATETIME())
+    )
+        RETURN 1;
+
+    RETURN 0;
+END;
+GO
+
+-- What: Phase 3 refresh of sp_CreateUser extending org_id requirement to PoliceLiaison.
+-- Why:  every external ForeignRep, Regulator, and PoliceLiaison login must bind to a ref.Organization row.
+-- Who:  Member B (B25)
+CREATE OR ALTER PROCEDURE dbo.sp_CreateUser
+    @username        VARCHAR(50),
+    @full_name       VARCHAR(100),
+    @password_hash   VARCHAR(255),
+    @role            VARCHAR(20),
+    @airline_id      INT = NULL,
+    @email           VARCHAR(120) = NULL,
+    @org_id          INT = NULL,
+    @investigator_id INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM dbo.Users WHERE LOWER(username) = LOWER(LTRIM(RTRIM(@username))))
+        THROW 50205, 'Username already exists.', 1;
+    IF (@role = 'Airline' AND @airline_id IS NULL) OR (@role <> 'Airline' AND @airline_id IS NOT NULL)
+        THROW 50205, 'Airline role requires an airline_id; non-Airline roles must not have one.', 1;
+    IF (@role IN ('ForeignRep','Regulator','PoliceLiaison') AND @org_id IS NULL)
+        THROW 50205, 'ForeignRep, Regulator, and PoliceLiaison roles require an org_id.', 1;
+    IF @email IS NOT NULL AND @email NOT LIKE '%_@__%.__%'
+        THROW 50205, 'Email format is invalid.', 1;
+
+    INSERT INTO dbo.Users (username, full_name, password_hash, role, airline_id, email, org_id, investigator_id)
+    VALUES (LTRIM(RTRIM(@username)), LTRIM(RTRIM(@full_name)), @password_hash, @role, @airline_id, @email, @org_id, @investigator_id);
+END;
+GO
+
+-- What: Phase 3 refresh of fn_UserCanSeeCase adding PoliceLiaison scoping via inv.Police_Judicial_Coordination.
+-- Why:  police/judicial accounts can only open cases that have an active coordination record for their org,
+--       and still remain blocked from CVR/witness content unless a §5.12 waiver is approved.
+-- Who:  Member B (B25)
+CREATE OR ALTER FUNCTION dbo.fn_UserCanSeeCase (@user_id INT, @investigation_id INT)
+RETURNS TABLE
+AS RETURN
+    SELECT 1 AS allowed
+      FROM dbo.Users u
+      JOIN dbo.Investigation v ON v.investigation_id = @investigation_id
+     WHERE u.user_id = @user_id
+       AND u.is_active = 1
+       AND (
+            u.role IN ('Admin', 'Officer', 'Investigator')
+            OR (u.role = 'ForeignRep' AND u.org_id IS NOT NULL
+                AND EXISTS (SELECT 1 FROM inv.Case_Participant p
+                             WHERE p.investigation_id = v.investigation_id AND p.org_id = u.org_id))
+            OR (u.role = 'Regulator' AND u.org_id IS NOT NULL
+                AND (EXISTS (SELECT 1 FROM inv.Case_Participant p
+                              WHERE p.investigation_id = v.investigation_id AND p.org_id = u.org_id)
+                     OR EXISTS (SELECT 1 FROM dbo.Safety_Recommendation r
+                                 WHERE r.incident_id = v.incident_id AND r.addressee_org_id = u.org_id)))
+            OR (u.role = 'PoliceLiaison' AND u.org_id IS NOT NULL
+                AND EXISTS (SELECT 1 FROM inv.Police_Judicial_Coordination pc
+                             WHERE pc.investigation_id = v.investigation_id AND pc.authority_org_id = u.org_id))
+            OR (u.role = 'Airline' AND u.airline_id IS NOT NULL
+                AND EXISTS (SELECT 1
+                              FROM dbo.Incident inc
+                              JOIN dbo.Aircraft ac ON ac.aircraft_id = inc.aircraft_id
+                             WHERE inc.incident_id = v.incident_id AND ac.airline_id = u.airline_id))
+       );
+GO
+
+-- What: records a factual Annex 13 §5.10 coordination exchange with a police, coroner, or judicial authority.
+-- Why:  documents parallel factual exchanges separately from protected safety records; respects closed-case lock.
+-- Who:  Member B (B25)
+CREATE OR ALTER PROCEDURE inv.sp_LogPoliceCoordination
+    @investigation_id      INT,
+    @authority_org_id      INT,
+    @case_ref_no           VARCHAR(60) = NULL,
+    @coord_type            VARCHAR(40),
+    @factual_summary       NVARCHAR(MAX),
+    @logged_by             VARCHAR(100) = NULL,
+    @is_non_blame_verified BIT = 1,
+    @coord_id              INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM dbo.Investigation WHERE investigation_id = @investigation_id)
+        THROW 50352, 'Investigation case not found.', 1;
+    IF inv.fn_CaseIsClosed(@investigation_id) = 1
+        THROW 50364, 'Closed case is read-only: police coordination log cannot be modified.', 1;
+    IF NOT EXISTS (SELECT 1 FROM ref.Organization WHERE org_id = @authority_org_id)
+        THROW 50450, 'Authority organisation not found.', 1;
+    IF LEN(LTRIM(RTRIM(ISNULL(@factual_summary, N'')))) = 0
+        THROW 50450, 'Factual summary is required.', 1;
+
+    SET @logged_by = COALESCE(NULLIF(LTRIM(RTRIM(@logged_by)), ''), CAST(SESSION_CONTEXT(N'app_user') AS VARCHAR(100)), SUSER_SNAME());
+
+    INSERT INTO inv.Police_Judicial_Coordination
+        (investigation_id, authority_org_id, case_ref_no, coord_type, factual_summary, logged_by, is_non_blame_verified)
+    VALUES
+        (@investigation_id, @authority_org_id, NULLIF(LTRIM(RTRIM(@case_ref_no)), ''), @coord_type,
+         LTRIM(RTRIM(@factual_summary)), @logged_by, ISNULL(@is_non_blame_verified, 1));
+
+    SET @coord_id = CAST(SCOPE_IDENTITY() AS INT);
+END;
+GO
+
+-- What: logs an Annex 13 §5.12 judicial disclosure request targeting a specific protected evidence item or witness statement.
+-- Why:  validates target belongs to the same case (50450) and starts in Requested status awaiting Admin balancing-test decision.
+-- Who:  Member B (B25)
+CREATE OR ALTER PROCEDURE inv.sp_RequestJudicialWaiver
+    @investigation_id       INT,
+    @item_id                INT = NULL,
+    @statement_id           INT = NULL,
+    @requesting_org_id      INT,
+    @court_order_ref        VARCHAR(80),
+    @balancing_test_summary NVARCHAR(1000),
+    @expires_at_utc         DATETIME2(0) = NULL,
+    @waiver_id              INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM dbo.Investigation WHERE investigation_id = @investigation_id)
+        THROW 50352, 'Investigation case not found.', 1;
+    IF @item_id IS NULL AND @statement_id IS NULL
+        THROW 50450, 'A judicial waiver must target an evidence item or witness statement.', 1;
+    IF @item_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM inv.Evidence_Item WHERE item_id = @item_id AND investigation_id = @investigation_id)
+        THROW 50450, 'Evidence item does not belong to this investigation case.', 1;
+    IF @statement_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM inv.Witness_Statement WHERE statement_id = @statement_id AND investigation_id = @investigation_id)
+        THROW 50450, 'Witness statement does not belong to this investigation case.', 1;
+    IF LEN(LTRIM(RTRIM(ISNULL(@court_order_ref, '')))) = 0
+       OR LEN(LTRIM(RTRIM(ISNULL(@balancing_test_summary, N'')))) = 0
+        THROW 50450, 'Court order reference and balancing-test summary are required.', 1;
+
+    INSERT INTO inv.Judicial_Waiver
+        (investigation_id, item_id, statement_id, requesting_org_id, court_order_ref, balancing_test_summary, status, expires_at_utc)
+    VALUES
+        (@investigation_id, @item_id, @statement_id, @requesting_org_id,
+         LTRIM(RTRIM(@court_order_ref)), LTRIM(RTRIM(@balancing_test_summary)), 'Requested', @expires_at_utc);
+
+    SET @waiver_id = CAST(SCOPE_IDENTITY() AS INT);
+END;
+GO
+
+-- What: records the Admin authority decision (Approved, Denied, Revoked) on an Annex 13 §5.12 waiver.
+-- Why:  Rule R17 (50450): only Admin may grant or revoke protected-record waivers; revoking immediately blocks access.
+-- Who:  Member B (B25)
+CREATE OR ALTER PROCEDURE inv.sp_DecideJudicialWaiver
+    @waiver_id      INT,
+    @decision       VARCHAR(16),
+    @user_role      VARCHAR(20) = 'Admin',
+    @user           VARCHAR(100) = NULL,
+    @expires_at_utc DATETIME2(0) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF @user_role <> 'Admin'
+        THROW 50450, 'Rule R17: Only Admin may decide or revoke an Annex 13 §5.12 judicial waiver.', 1;
+    IF @decision NOT IN ('Approved', 'Denied', 'Revoked')
+        THROW 50450, 'Waiver decision must be Approved, Denied, or Revoked.', 1;
+    IF NOT EXISTS (SELECT 1 FROM inv.Judicial_Waiver WHERE waiver_id = @waiver_id)
+        THROW 50450, 'Judicial waiver request not found.', 1;
+
+    SET @user = COALESCE(NULLIF(LTRIM(RTRIM(@user)), ''), CAST(SESSION_CONTEXT(N'app_user') AS VARCHAR(100)), SUSER_SNAME());
+
+    UPDATE inv.Judicial_Waiver
+       SET status         = @decision,
+           decided_by     = @user,
+           decided_at_utc = SYSUTCDATETIME(),
+           expires_at_utc = COALESCE(@expires_at_utc, expires_at_utc)
+     WHERE waiver_id = @waiver_id;
+END;
+GO
+
+GRANT EXECUTE ON OBJECT::inv.fn_HasJudicialWaiver  TO [role_investigator], [role_foreign_rep], [role_regulator];
+GRANT EXECUTE ON OBJECT::inv.fn_HasStatementWaiver TO [role_investigator], [role_foreign_rep], [role_regulator];
+GO
+
+PRINT 'objects_p3_b.sql (B25 part) done.';
+GO

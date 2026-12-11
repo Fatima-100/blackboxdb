@@ -1,0 +1,168 @@
+<div class="alert alert-warning border-warning mb-3 small">
+  <strong>Annex 13 &sect;5.10 &amp; &sect;5.12 Legal Wall:</strong> Safety investigations never apportion criminal blame or liability. Police and judicial authorities coordinate strictly on factual site security, victim identification, and non-privileged evidence; protected records (CVR, cockpit recordings, eyewitness statements) require a formal &sect;5.12 Judicial Balancing-Test Waiver approved by the investigation head.
+</div>
+
+<div class="row g-4">
+  {# ---- 1. Annex 13 §5.10 Police / Judicial Coordination ---- #}
+  <div class="col-lg-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>Police &amp; Judicial Coordination (&sect;5.10 Factual Log)</b>
+        <span class="badge bg-secondary">{{ coordinations|length }}</span>
+      </div>
+      <div class="card-body">
+        <div class="table-responsive mb-3">
+          <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+              <tr><th>When (UTC)</th><th>Authority</th><th>Type &amp; Ref</th><th>Factual Summary</th></tr>
+            </thead>
+            <tbody>
+            {% for pc in coordinations %}
+              <tr>
+                <td class="text-nowrap">{{ pc.exchanged_at_utc }}</td>
+                <td><b>{{ pc.authority_short }}</b><div class="text-muted">{{ pc.org_type }}</div></td>
+                <td>
+                  <span class="badge bg-info text-dark">{{ pc.coord_type }}</span>
+                  {% if pc.case_ref_no %}<div class="text-muted mt-1">Ref: <code>{{ pc.case_ref_no }}</code></div>{% endif %}
+                </td>
+                <td>{{ pc.factual_summary }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="4" class="text-muted">No police or judicial coordination logged for this case yet.</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if can_log_coord %}
+        <form method="post" action="/case/{{ inv_id }}/legal/coordination" class="border-top pt-3 small">
+          <h6 class="mb-2">Log &sect;5.10 Factual Coordination</h6>
+          <div class="row g-2 mb-2">
+            {% if role != 'PoliceLiaison' %}
+            <div class="col-md-6">
+              <select name="authority_org_id" class="form-select form-select-sm" required>
+                {% for o in legal_orgs %}
+                <option value="{{ o.org_id }}">{{ o.short_name }} &mdash; {{ o.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+            <div class="col-md-6">
+              <select name="coord_type" class="form-select form-select-sm" required>
+                {% for ct in coord_types %}
+                <option value="{{ ct }}">{{ ct }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="mb-2">
+            <input name="case_ref_no" class="form-control form-control-sm" placeholder="Police / Court Reference No. (optional)">
+          </div>
+          <div class="mb-2">
+            <textarea name="factual_summary" rows="2" class="form-control form-control-sm" required placeholder="Non-blame factual exchange summary (e.g. perimeter handoff, sabotage ruled out)..."></textarea>
+          </div>
+          <button class="btn btn-sm btn-primary">Record Coordination</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {# ---- 2. Annex 13 §5.12 Judicial Balancing-Test Waivers ---- #}
+  <div class="col-lg-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <b>&sect;5.12 Judicial Disclosure &amp; Balancing-Test Waivers</b>
+        <span class="badge bg-dark">{{ waivers|length }}</span>
+      </div>
+      <div class="card-body">
+        <div class="table-responsive mb-3">
+          <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+              <tr><th>Order &amp; Org</th><th>Protected Target</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+            {% for w in waivers %}
+              <tr>
+                <td>
+                  <code>{{ w.court_order_ref }}</code><br>
+                  <span class="text-muted">{{ w.req_org_short }}</span>
+                </td>
+                <td>
+                  {% if w.item_code %}<code>{{ w.item_code }}</code> ({{ w.item_type }}){% endif %}
+                  {% if w.witness_code %}<code>{{ w.witness_code }}</code>{% endif %}
+                  <div class="text-muted mt-1">{{ w.balancing_test_summary[:100] }}</div>
+                </td>
+                <td>
+                  <span class="badge bg-{{ 'success' if w.status=='Approved' else ('warning text-dark' if w.status=='Requested' else 'danger') }}">{{ w.status }}</span>
+                  {% if w.decided_by %}<div class="text-muted">by {{ w.decided_by }}</div>{% endif %}
+                </td>
+                <td class="text-nowrap">
+                  {% if w.item_id %}
+                    <a class="btn btn-xs btn-outline-secondary btn-sm py-0 px-1 mb-1" href="/case/{{ inv_id }}/legal/evidence/{{ w.item_id }}">Inspect</a>
+                  {% endif %}
+                  {% if role == 'Admin' %}
+                    <div class="d-flex gap-1">
+                      {% if w.status != 'Approved' %}
+                      <form method="post" action="/case/{{ inv_id }}/legal/waiver/{{ w.waiver_id }}/decide">
+                        <input type="hidden" name="decision" value="Approved">
+                        <button class="btn btn-sm btn-success py-0 px-1">Approve</button>
+                      </form>
+                      {% endif %}
+                      {% if w.status == 'Requested' %}
+                      <form method="post" action="/case/{{ inv_id }}/legal/waiver/{{ w.waiver_id }}/decide">
+                        <input type="hidden" name="decision" value="Denied">
+                        <button class="btn btn-sm btn-outline-danger py-0 px-1">Deny</button>
+                      </form>
+                      {% elif w.status == 'Approved' %}
+                      <form method="post" action="/case/{{ inv_id }}/legal/waiver/{{ w.waiver_id }}/decide">
+                        <input type="hidden" name="decision" value="Revoked">
+                        <button class="btn btn-sm btn-danger py-0 px-1">Revoke</button>
+                      </form>
+                      {% endif %}
+                    </div>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="4" class="text-muted">No judicial waiver requests logged. Protected CVR/witness items remain sealed.</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if can_request_waiver %}
+        <form method="post" action="/case/{{ inv_id }}/legal/waiver/request" class="border-top pt-3 small">
+          <h6 class="mb-2">Request &sect;5.12 Court Waiver</h6>
+          <div class="row g-2 mb-2">
+            {% if role != 'PoliceLiaison' %}
+            <div class="col-md-6">
+              <select name="requesting_org_id" class="form-select form-select-sm" required>
+                {% for o in legal_orgs %}
+                <option value="{{ o.org_id }}">{{ o.short_name }} &mdash; {{ o.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+            <div class="col-md-6">
+              <select name="item_id" class="form-select form-select-sm">
+                <option value="">-- Evidence item (CVR/other) --</option>
+                {% for ev in case_evidence %}
+                <option value="{{ ev.item_id }}">{{ ev.item_code }} ({{ ev.item_type }}{{ ', Protected' if ev.is_protected }})</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="mb-2">
+            <input name="court_order_ref" class="form-control form-control-sm" required placeholder="Court order reference (e.g. HC-KHI-2026-44)">
+          </div>
+          <div class="mb-2">
+            <textarea name="balancing_test_summary" rows="2" class="form-control form-control-sm" required placeholder="Balancing test: why administration of justice outweighs adverse impact on aviation safety..."></textarea>
+          </div>
+          <button class="btn btn-sm btn-outline-dark">Submit Waiver Request</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
