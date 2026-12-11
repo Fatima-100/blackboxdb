@@ -54,3 +54,32 @@ GO
 
 PRINT 'alter_p3_b.sql (B25 part) done.';
 GO
+
+/* ---------- B27: Urgent Safety Recommendations (§6.8) ---------- */
+
+-- What: add configurable URGENT_REC_DAYS (14 days per Annex 13 §6.8) and urgent tracking columns
+--       (is_urgent, issued_stage) on dbo.Safety_Recommendation.
+-- Why:  urgent recommendations issued during active field/analysis stages require a shorter 14-day
+--       reply SLA instead of the standard 90-day REC_REPLY_DAYS window (Rule R19).
+-- Who:  Member B (B27)
+MERGE ref.Rule_Setting AS t
+USING (VALUES
+    ('URGENT_REC_DAYS', 14, 'Days allowed for addressee reply to an urgent safety recommendation', 'ICAO Annex 13 §6.8')
+) AS s (rule_code, value_int, description, source_ref)
+ON t.rule_code = s.rule_code
+WHEN MATCHED THEN UPDATE SET value_int = s.value_int, description = s.description, source_ref = s.source_ref
+WHEN NOT MATCHED THEN INSERT (rule_code, value_int, description, source_ref)
+                      VALUES (s.rule_code, s.value_int, s.description, s.source_ref);
+GO
+
+IF COL_LENGTH(N'dbo.Safety_Recommendation', N'is_urgent') IS NULL
+    ALTER TABLE dbo.Safety_Recommendation
+        ADD is_urgent BIT NOT NULL CONSTRAINT df_rec_urgent DEFAULT 0;
+
+IF COL_LENGTH(N'dbo.Safety_Recommendation', N'issued_stage') IS NULL
+    ALTER TABLE dbo.Safety_Recommendation
+        ADD issued_stage VARCHAR(16) NULL;
+GO
+
+PRINT 'alter_p3_b.sql (B25 + B27) done.';
+GO

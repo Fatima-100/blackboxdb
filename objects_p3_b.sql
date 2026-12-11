@@ -335,3 +335,129 @@ GO
 
 PRINT 'objects_p3_b.sql (B25 + B26) done.';
 GO
+
+/* ============================================================================
+   B27 - URGENT SAFETY RECOMMENDATIONS (ANNEX 13 §6.8)
+   ============================================================================ */
+
+-- What: issues an urgent High-priority safety recommendation with 14-day SLA during active investigation stages.
+-- Why:  enforces Rule R19 (50452): urgent (§6.8) recommendations are permitted in EVIDENCE, PRELIM, ANALYSIS, or DRAFT,
+--       immediately notify active Admins and addressee org users, and track a 14-day URGENT_REC_DAYS deadline.
+-- Who:  Member B (B27)
+CREATE OR ALTER PROCEDURE inv.sp_IssueUrgentRecommendation
+    @investigation_id INT,
+    @airline_id       INT = NULL,
+    @addressee_org_id INT = NULL,
+    @text             VARCHAR(MAX),
+    @new_id           INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @inc_id INT, @stage VARCHAR(16), @urgent_days INT, @today DATE = CAST(GETDATE() AS DATE), @due DATE;
+
+    BEGIN TRY
+        BEGIN TRAN;
+
+        SELECT @inc_id = incident_id, @stage = current_stage
+          FROM dbo.Investigation WITH (UPDLOCK, HOLDLOCK)
+         WHERE investigation_id = @investigation_id;
+
+        IF @inc_id IS NULL
+            THROW 50352, 'Investigation case not found.', 1;
+
+        IF ISNULL(@stage, '') NOT IN ('EVIDENCE', 'PRELIM', 'ANALYSIS', 'DRAFT')
+            THROW 50452, 'Rule R19 (§6.8): Urgent safety recommendations may only be issued during active investigation stages (EVIDENCE, PRELIM, ANALYSIS, DRAFT).', 1;
+
+        IF @airline_id IS NULL AND @addressee_org_id IS NOT NULL
+            SELECT @airline_id = airline_id FROM ref.Organization WHERE org_id = @addressee_org_id;
+
+        SELECT @urgent_days = COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'URGENT_REC_DAYS'), 14);
+        SET @due = DATEADD(day, @urgent_days, @today);
+
+        EXEC dbo.sp_IssueRecommendation
+            @incident_id      = @inc_id,
+            @airline_id       = @airline_id,
+            @text             = @text,
+            @due_date         = @due,
+            @priority         = 'High',
+            @new_id           = @new_id OUTPUT,
+            @addressee_org_id = @addressee_org_id;
+
+        UPDATE dbo.Safety_Recommendation
+           SET is_urgent    = 1,
+               issued_stage = @stage
+         WHERE rec_id = @new_id;
+
+        INSERT INTO dbo.Notification (user_id, type, title, body, link_url, related_table, related_id)
+        SELECT u.user_id,
+               'Deadline',
+               LEFT('URGENT §6.8 Safety Recommendation #' + CAST(@new_id AS VARCHAR(12)), 120),
+               LEFT('Urgent 14-day Annex 13 §6.8 safety action due ' + CONVERT(VARCHAR(10), @due, 23) + ': ' + @text, 500),
+               '/rec/' + CAST(@new_id AS VARCHAR(12)) + '/response',
+               'Safety_Recommendation',
+               @new_id
+          FROM dbo.Users u
+         WHERE u.is_active = 1
+           AND (
+                u.role = 'Admin'
+                OR (@addressee_org_id IS NOT NULL AND u.org_id = @addressee_org_id)
+                OR (@airline_id IS NOT NULL AND u.airline_id = @airline_id)
+           );
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- What: refresh inv.v_rec_reply_overdue to apply URGENT_REC_DAYS (14d) when is_urgent = 1 and REC_REPLY_DAYS (90d) otherwise.
+-- Why:  unifies Phase 2 R11 and Phase 3 R19 (§6.8) overdue monitoring using ref.Rule_Setting without hard-coding numbers.
+-- Who:  Member B (B27)
+CREATE OR ALTER VIEW inv.v_rec_reply_overdue
+AS
+SELECT r.rec_id,
+       r.rec_number,
+       r.incident_id,
+       v.investigation_id,
+       v.case_number,
+       r.airline_id,
+       r.addressee_org_id,
+       COALESCE(o.short_name, al.name) AS addressee_short,
+       COALESCE(o.name, al.name) AS addressee_name,
+       COALESCE(o.org_type, 'Operator') AS addressee_type,
+       r.priority,
+       r.issued_date,
+       r.due_date,
+       DATEADD(day,
+               CASE WHEN r.is_urgent = 1
+                    THEN COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'URGENT_REC_DAYS'), 14)
+                    ELSE COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'REC_REPLY_DAYS'), 90) END,
+               r.issued_date) AS reply_deadline_date,
+       DATEDIFF(day,
+                DATEADD(day,
+                        CASE WHEN r.is_urgent = 1
+                             THEN COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'URGENT_REC_DAYS'), 14)
+                             ELSE COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'REC_REPLY_DAYS'), 90) END,
+                        r.issued_date),
+                CAST(GETDATE() AS DATE)) AS days_overdue,
+       r.is_urgent,
+       r.issued_stage
+  FROM dbo.Safety_Recommendation r
+  LEFT JOIN dbo.Investigation v ON v.incident_id = r.incident_id
+  LEFT JOIN dbo.Airline al      ON al.airline_id = r.airline_id
+  LEFT JOIN ref.Organization o  ON o.org_id      = r.addressee_org_id
+ WHERE r.status = 'Open'
+   AND NOT EXISTS (SELECT 1 FROM inv.Recommendation_Response rr WHERE rr.rec_id = r.rec_id)
+   AND DATEADD(day,
+               CASE WHEN r.is_urgent = 1
+                    THEN COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'URGENT_REC_DAYS'), 14)
+                    ELSE COALESCE((SELECT value_int FROM ref.Rule_Setting WHERE rule_code = 'REC_REPLY_DAYS'), 90) END,
+               r.issued_date) < CAST(GETDATE() AS DATE);
+GO
+
+PRINT 'objects_p3_b.sql (B25 + B26 + B27) done.';
+GO
