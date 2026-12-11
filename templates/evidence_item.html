@@ -21,7 +21,17 @@
           <dt class="col-4">Collected</dt><dd class="col-8">{{ item.collected_at }} by {{ item.collected_by }}</dd>
           <dt class="col-4">Current Holder</dt><dd class="col-8"><b>{{ item.holder_org_short }}</b> &mdash; {{ item.holder_org_name }}</dd>
           <dt class="col-4">Current Location</dt><dd class="col-8">{{ item.current_location }}</dd>
-          <dt class="col-4">SHA-256 (BINARY 32)</dt><dd class="col-8"><code>{{ item.sha256_hex or 'Not hashed' }}</code></dd>
+          <dt class="col-4">SHA-256 (BINARY 32)</dt>
+          <dd class="col-8">
+            <code>{{ item.sha256_hex or 'Not hashed' }}</code>
+            {% if integrity_status == 'verified' %}
+              <span class="badge bg-success ms-1">File Integrity Verified</span>
+            {% elif integrity_status == 'tampered' %}
+              <span class="badge bg-danger ms-1">TAMPERING DETECTED (Hash Mismatch!)</span>
+            {% elif integrity_status == 'missing' %}
+              <span class="badge bg-warning text-dark ms-1">Stored File Missing</span>
+            {% endif %}
+          </dd>
           {% if item.file_path %}
           <dt class="col-4">Stored File</dt><dd class="col-8"><code>{{ item.file_path }}</code></dd>
           {% endif %}

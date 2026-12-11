@@ -62,6 +62,7 @@ PHASE3_SQL = [
     "objects_p3_b.sql",
     "objects_p3_a.sql",
     "objects_b_B13_timeline.sql",
+    "security_p2.sql",
 ]
 
 

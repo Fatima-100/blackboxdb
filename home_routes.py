@@ -6,12 +6,14 @@ Register from app.py:  home_routes.register(app, PERMS)
 """
 import pyodbc
 from flask import render_template, session
-from db import query, clean
+from db import cached_query, query, clean
 
 
-def safe(problems, label, sql, args=(), one=False):
-    """Run a read query; if the view is missing or fails, show a notice on the page instead of a crash."""
+def safe(problems, label, sql, args=(), one=False, cache_key=None, ttl=30):
+    """Run a read query (optionally cached for 30s to prevent SQL Express memory-grant contention)."""
     try:
+        if cache_key:
+            return cached_query(cache_key, sql, args, ttl=ttl, one=one)
         return query(sql, args, one=one)
     except pyodbc.Error as e:
         problems.append(f"{label}: {clean(e)}")
@@ -28,7 +30,7 @@ def admin_data(p):
                    (SELECT COUNT(*) FROM Incident WHERE is_deleted = 0)                          AS incidents,
                    (SELECT COUNT(*) FROM Users WHERE is_active = 1 AND two_factor_enabled = 0
                        AND role = 'Admin')                                                       AS admins_without_2fa""", one=True),
-        officer=safe(p, "Officer KPIs", "SELECT * FROM dbo.v_dash_officer", one=True),
+        officer=safe(p, "Officer KPIs", "SELECT * FROM dbo.v_dash_officer", one=True, cache_key="dash_officer"),
         audit=safe(p, "Recent changes", "SELECT TOP 8 table_name, record_id, action_type, column_name, changed_at, changed_by "
                                         "FROM Audit_Log ORDER BY changed_at DESC"),
         notes=safe(p, "Latest import", "SELECT TOP 1 file_name, uploaded_by, uploaded_at, total_rows FROM Import_Batch ORDER BY uploaded_at DESC", one=True),
@@ -49,11 +51,11 @@ def admin_data(p):
 
 def officer_data(p):
     return dict(
-        officer=safe(p, "Officer KPIs", "SELECT * FROM dbo.v_dash_officer", one=True),
+        officer=safe(p, "Officer KPIs", "SELECT * FROM dbo.v_dash_officer", one=True, cache_key="dash_officer"),
         overdue=safe(p, "Most overdue", "SELECT TOP 10 rec_id, incident_id, airline, priority, due_date, days_overdue "
-                                        "FROM dbo.v_overdue_recommendations ORDER BY days_overdue DESC"),
+                                        "FROM dbo.v_overdue_recommendations ORDER BY days_overdue DESC", cache_key="dash_overdue"),
         longrun=safe(p, "Long-running investigations", "SELECT TOP 8 investigation_id, incident_id, airline, severity, lead_investigator, days_running "
-                                                       "FROM dbo.v_open_investigations WHERE age_flag = 'Long running' ORDER BY days_running DESC"))
+                                                       "FROM dbo.v_open_investigations WHERE age_flag = 'Long running' ORDER BY days_running DESC", cache_key="dash_longrun"))
 
 
 def investigator_data(p):

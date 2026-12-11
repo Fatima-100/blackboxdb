@@ -166,6 +166,10 @@ def case_evidence(inv_id):
             abs_path = os.path.join(UPLOAD_DIR, fname)
             with open(abs_path, "wb") as fp:
                 fp.write(data)
+            try:
+                os.chmod(abs_path, 0o444)  # WORM-style read-only lock on disk
+            except OSError:
+                pass
             rel_path = f"uploads/evidence/{fname}"
         else:
             desc_text = (f.get("description") or "").encode("utf-8")
@@ -238,6 +242,18 @@ def evidence_item_detail(inv_id, item_id):
     if item.get("sha256"):
         item["sha256_hex"] = bytes(item["sha256"]).hex()
 
+    # Live WORM / SHA-256 tamper verification for stored evidence files
+    integrity_status = None
+    if item.get("file_path") and item.get("sha256_hex"):
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        abs_f = os.path.realpath(os.path.join(base_dir, item["file_path"]))
+        if os.path.commonpath([os.path.realpath(base_dir), abs_f]) == os.path.realpath(base_dir) and os.path.isfile(abs_f):
+            with open(abs_f, "rb") as fp:
+                actual_hex = hashlib.sha256(fp.read()).hexdigest()
+            integrity_status = "verified" if actual_hex == item["sha256_hex"] else "tampered"
+        else:
+            integrity_status = "missing"
+
     chain = query("SELECT * FROM inv.v_evidence_chain WHERE item_id = ? ORDER BY step_no ASC", (item_id,))
     readouts = query("""
         SELECT r.*, o.short_name AS lab_short, o.name AS lab_name
@@ -261,6 +277,7 @@ def evidence_item_detail(inv_id, item_id):
         case_row=case_row,
         inv_id=inv_id,
         item=item,
+        integrity_status=integrity_status,
         chain=chain,
         readouts=readouts,
         access_logs=access_logs,

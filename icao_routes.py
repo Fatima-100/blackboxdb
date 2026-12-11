@@ -6,7 +6,11 @@ Routes:
   GET  /case/<inv_id>/icao/<sub_id>/download -> Download .json file
   POST /case/<inv_id>/icao/<sub_id>/send    -> Mark submission Sent (Admin only, inv.sp_MarkICAOSent)
 """
+import hashlib
+import hmac
 import json
+import os
+import xml.etree.ElementTree as ET
 import pyodbc
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 from db import clean, conn, query
@@ -81,6 +85,27 @@ def icao_generate(inv_id):
     return redirect(request.referrer or url_for("case_icao", inv_id=inv_id))
 
 
+def _sign_payload(text):
+    key = os.environ.get("BB_SECRET_KEY", "blackboxdb-dev").encode("utf-8")
+    return hmac.new(key, text.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _dict_to_xml(parent, obj):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            tag = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in str(k)) or "item"
+            if isinstance(v, list):
+                wrap = ET.SubElement(parent, tag)
+                for item in v:
+                    el = ET.SubElement(wrap, "entry")
+                    _dict_to_xml(el, item)
+            else:
+                el = ET.SubElement(parent, tag)
+                _dict_to_xml(el, v)
+    elif obj is not None:
+        parent.text = str(obj)
+
+
 def icao_download(inv_id, sub_id):
     sub = query("""
         SELECT submission_id, report_kind, payload
@@ -98,7 +123,41 @@ def icao_download(inv_id, sub_id):
     return Response(
         pretty,
         mimetype="application/json",
-        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "X-BlackBoxDB-HMAC-SHA256": _sign_payload(pretty),
+        },
+    )
+
+
+def icao_download_xml(inv_id, sub_id):
+    sub = query("""
+        SELECT submission_id, report_kind, payload, payload_sha256
+          FROM inv.ICAO_Submission
+         WHERE submission_id = ? AND investigation_id = ?
+    """, (sub_id, inv_id), one=True)
+    if not sub:
+        return "Submission not found", 404
+    root = ET.Element("ECCAIRS_ADREP_Export", attrib={"schema": "BlackBoxDB-E5X-Compat", "submission_id": str(sub_id)})
+    try:
+        data = json.loads(sub["payload"])
+        _dict_to_xml(root, data)
+    except Exception:
+        raw_el = ET.SubElement(root, "raw_payload")
+        raw_el.text = sub["payload"]
+    if sub.get("payload_sha256"):
+        ET.SubElement(root, "payload_sha256").text = bytes(sub["payload_sha256"]).hex()
+    xml_bytes = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    xml_text = xml_bytes.decode("utf-8")
+    safe_kind = sub["report_kind"].lower().replace(" ", "_")
+    fname = f"eccairs_case_{inv_id}_{safe_kind}_{sub_id}.xml"
+    return Response(
+        xml_bytes,
+        mimetype="application/xml",
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "X-BlackBoxDB-HMAC-SHA256": _sign_payload(xml_text),
+        },
     )
 
 
@@ -129,8 +188,10 @@ def register(app, perms):
     perms["case_icao"] = ICAO_VIEW_ROLES
     perms["icao_generate"] = ICAO_VIEW_ROLES
     perms["icao_download"] = ICAO_VIEW_ROLES
+    perms["icao_download_xml"] = ICAO_VIEW_ROLES
     perms["icao_mark_sent"] = ICAO_ADMIN_ROLES
     app.add_url_rule("/case/<int:inv_id>/icao", "case_icao", case_icao)
     app.add_url_rule("/case/<int:inv_id>/icao/generate", "icao_generate", icao_generate, methods=["POST"])
     app.add_url_rule("/case/<int:inv_id>/icao/<int:sub_id>/download", "icao_download", icao_download)
+    app.add_url_rule("/case/<int:inv_id>/icao/<int:sub_id>/download.xml", "icao_download_xml", icao_download_xml)
     app.add_url_rule("/case/<int:inv_id>/icao/<int:sub_id>/send", "icao_mark_sent", icao_mark_sent, methods=["POST"])
