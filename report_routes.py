@@ -8,7 +8,7 @@ import datetime as dt
 import hashlib
 import os
 import pyodbc
-from flask import Response, abort, flash, jsonify, redirect, request, send_file, session, url_for
+from flask import Response, abort, flash, jsonify, redirect, render_template, request, send_file, session, url_for
 from markupsafe import escape
 from werkzeug.utils import secure_filename
 
@@ -284,6 +284,71 @@ def report_publish_final(cid):
 
 
 @security.case_access_required
+def report_view(cid, rid):
+    """Render any issued case report (Preliminary, Interim, Draft Final, Final) in official Annex 13 format."""
+    rep = query(
+        """SELECT r.report_id, r.investigation_id, r.report_type, r.version_no, r.status,
+                  r.issued_at, r.published_at, r.consult_deadline, r.file_path, r.summary_notes,
+                  CONVERT(VARCHAR(64), r.sha256, 2) AS sha256_hex,
+                  b.case_number, b.occurrence_class, b.incident_date, b.location,
+                  b.operator_name, b.aircraft_model AS aircraft_type,
+                  b.category_code, oc.name AS category_name
+             FROM inv.Report r
+             JOIN inv.v_case_board b ON b.investigation_id = r.investigation_id
+             LEFT JOIN ref.Occurrence_Category oc ON oc.category_code = b.category_code
+            WHERE r.report_id = ? AND r.investigation_id = ?""",
+        (rid, cid),
+        one=True,
+    )
+    if not rep:
+        abort(404)
+    if session.get("role") == "ForeignRep" and rep["status"] == "Draft":
+        abort(403)
+    import public_routes
+    ex = public_routes._public_report_extras(cid, report_id=rid)
+    ex["version_no"] = rep.get("version_no") or 1
+    ex["summary_notes"] = rep.get("summary_notes")
+    if rep.get("sha256_hex"):
+        ex["sha256_hex"] = rep["sha256_hex"]
+    # Use issued_at if not yet published so the official cover box always shows a release/issue date
+    if not rep.get("published_at"):
+        rep["published_at"] = rep.get("issued_at")
+
+    if request.args.get("download") == "1":
+        doc = render_template(
+            "public_report.html",
+            r=rep,
+            ex=ex,
+            findings=ex["findings"],
+            injuries=ex["injuries"],
+            recs=ex["recs"],
+            standalone=True,
+        )
+        safe_case = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in str(rep["case_number"]))
+        safe_type = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in str(rep["report_type"]))
+        fname = f"ICAO_Annex13_{safe_case}_{safe_type}_v{ex['version_no']}.html"
+        return Response(
+            doc,
+            mimetype="text/html; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
+
+    return render_template(
+        "public_report.html",
+        r=rep,
+        ex=ex,
+        findings=ex["findings"],
+        injuries=ex["injuries"],
+        recs=ex["recs"],
+        standalone=False,
+        back_url=url_for("case_workspace", cid=cid, tab="reports"),
+        back_label=f"Back to {rep['case_number']} Reports",
+        download_url=url_for("report_view", cid=cid, rid=rid, download=1),
+        portal_subtitle="Case Investigation Report Viewer",
+    )
+
+
+@security.case_access_required
 def report_download(cid, rid):
     r = query(
         "SELECT report_id, status, file_path FROM inv.Report WHERE report_id = ? AND investigation_id = ?",
@@ -355,6 +420,7 @@ def register(app, perms):
         report_comment_add=COMMENT_ROLES,
         comment_decide=STAFF,
         report_publish_final=("Admin",),
+        report_view=COMMENT_ROLES,
         report_download=COMMENT_ROLES,
         report_consultation_annex=COMMENT_ROLES,
     )
@@ -363,5 +429,6 @@ def register(app, perms):
     app.add_url_rule("/case/<int:cid>/reports/<int:rid>/comment", "report_comment_add", report_comment_add, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/comments/<int:cmtid>/decide", "comment_decide", comment_decide, methods=["POST"])
     app.add_url_rule("/case/<int:cid>/reports/publish-final", "report_publish_final", report_publish_final, methods=["POST"])
+    app.add_url_rule("/case/<int:cid>/reports/<int:rid>/view", "report_view", report_view)
     app.add_url_rule("/case/<int:cid>/reports/<int:rid>/download", "report_download", report_download)
     app.add_url_rule("/case/<int:cid>/report/<int:rid>/annex", "report_consultation_annex", report_consultation_annex)

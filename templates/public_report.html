@@ -3,38 +3,647 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Published Report &mdash; {{ r.case_number }}</title>
+  <title>ICAO Annex 13 {{ r.report_type }} Report &mdash; {{ r.case_number }} | BlackBoxDB</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  {% if not standalone %}<link href="/static/theme.css" rel="stylesheet">{% endif %}
+  <style>
+    body {
+      background: #e9eef5;
+      color: #111827;
+      font-family: 'Georgia', 'Times New Roman', serif;
+    }
+    .pub-nav {
+      background: linear-gradient(90deg, #0b1629 0%, #132544 100%);
+      border-bottom: 3px solid #ff6a13;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+    .btn-orange { background: #ff6a13; color: #fff; border: none; font-weight: 600; font-family: 'Segoe UI', sans-serif; }
+    .btn-orange:hover { background: #e55a0a; color: #fff; }
+
+    /* Official A4 Paper Sheet */
+    .paper-doc {
+      background: #ffffff;
+      max-width: 880px;
+      margin: 28px auto 48px;
+      box-shadow: 0 18px 50px rgba(11, 22, 41, 0.18);
+      border: 1px solid #cbd5e1;
+      position: relative;
+    }
+    .paper-stripe {
+      height: 10px;
+      background: linear-gradient(90deg, #0b1629 0%, #0b1629 72%, #ff6a13 72%, #ff6a13 100%);
+    }
+    .cover-block {
+      padding: 44px 56px 34px;
+      border-bottom: 3px double #0b1629;
+      background: linear-gradient(180deg, #fafcff 0%, #ffffff 100%);
+    }
+    .authority-kicker {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #475569;
+    }
+    .authority-name {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #0b1629;
+      letter-spacing: 0.02em;
+    }
+    .doc-ref-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      background: #f8fafc;
+      border: 1px solid #94a3b8;
+      border-left: 4px solid #0b1629;
+      padding: 10px 14px;
+      text-align: right;
+      line-height: 1.5;
+    }
+    .report-main-title {
+      font-size: 1.95rem;
+      font-weight: 700;
+      color: #0b1629;
+      line-height: 1.22;
+      margin: 24px 0 10px;
+      letter-spacing: -0.01em;
+    }
+    .report-subtitle {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 1.02rem;
+      color: #334155;
+      margin-bottom: 22px;
+    }
+    .cover-meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 0.86rem;
+      margin-top: 12px;
+    }
+    .cover-meta-table th {
+      width: 24%;
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      letter-spacing: 0.05em;
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+    }
+    .cover-meta-table td {
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+      font-weight: 600;
+    }
+    .annex-notice {
+      margin-top: 22px;
+      padding: 14px 18px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #ff6a13;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 0.8rem;
+      color: #334155;
+      line-height: 1.5;
+    }
+
+    /* Report Body */
+    .report-body {
+      padding: 36px 56px 48px;
+      line-height: 1.68;
+      font-size: 0.98rem;
+    }
+    .toc-box {
+      background: #fafbfc;
+      border: 1px solid #cbd5e1;
+      padding: 18px 24px;
+      margin-bottom: 30px;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 0.86rem;
+    }
+    .toc-title {
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #0b1629;
+      font-size: 0.78rem;
+      margin-bottom: 10px;
+      border-bottom: 1px solid #cbd5e1;
+      padding-bottom: 5px;
+    }
+    .toc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 24px;
+    }
+    .toc-grid a {
+      color: #1e3a8a;
+      text-decoration: none;
+    }
+    .toc-grid a:hover { text-decoration: underline; }
+
+    h2.chapter-hdr {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 1.12rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #0b1629;
+      border-bottom: 2px solid #0b1629;
+      padding-bottom: 6px;
+      margin: 32px 0 16px;
+      page-break-after: avoid;
+    }
+    h2.chapter-hdr span { color: #ff6a13; margin-right: 6px; }
+    h3.sub-hdr {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #1e293b;
+      margin: 20px 0 8px;
+      page-break-after: avoid;
+    }
+
+    table.official-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 18px;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 0.84rem;
+    }
+    table.official-tbl th {
+      background: #0b1629;
+      color: #ffffff;
+      font-weight: 700;
+      padding: 8px 11px;
+      border: 1px solid #0b1629;
+      text-align: left;
+    }
+    table.official-tbl td {
+      padding: 8px 11px;
+      border: 1px solid #cbd5e1;
+      vertical-align: top;
+    }
+    table.official-tbl tr.total-row td {
+      background: #f1f5f9;
+      font-weight: 800;
+      border-top: 2px solid #0b1629;
+    }
+    .cause-box {
+      background: #fff7ed;
+      border: 1px solid #fdba74;
+      border-left: 5px solid #c2410c;
+      padding: 16px 20px;
+      margin: 12px 0 18px;
+    }
+    .finding-list { padding-left: 20px; margin-bottom: 16px; }
+    .finding-list li { margin-bottom: 8px; }
+
+    .doc-footer {
+      border-top: 2px solid #0b1629;
+      padding: 18px 56px 26px;
+      background: #f8fafc;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 0.78rem;
+      color: #475569;
+    }
+    .seal-stamp {
+      display: inline-block;
+      border: 2px solid #0b1629;
+      color: #0b1629;
+      font-family: 'Segoe UI', sans-serif;
+      font-weight: 800;
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 4px;
+    }
+
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      .paper-doc { margin: 0; max-width: 100%; box-shadow: none; border: none; }
+      .cover-block, .report-body, .doc-footer { padding-left: 24px; padding-right: 24px; }
+      h2.chapter-hdr { page-break-after: avoid; }
+      table.official-tbl, .cause-box { page-break-inside: avoid; }
+    }
+  </style>
 </head>
-<body class="bg-light">
-<nav class="navbar navbar-dark bg-dark px-3">
-  <a class="navbar-brand fw-bold" href="/public">BlackBox<span class="text-warning">DB</span> &middot; Public Safety Portal</a>
-  <a class="btn btn-sm btn-outline-light" href="/public">&larr; All Published Reports</a>
-</nav>
-<main class="container py-4" style="max-width:820px">
-  <div class="card shadow-sm">
-    <div class="card-header d-flex justify-content-between align-items-center">
-      <b>{{ r.report_type }} Report &mdash; <code>{{ r.case_number }}</code></b>
-      <span class="badge bg-success">Published</span>
-    </div>
-    <div class="card-body">
-      <dl class="row small mb-4">
-        <dt class="col-sm-4">Case Number</dt><dd class="col-sm-8"><code>{{ r.case_number }}</code></dd>
-        <dt class="col-sm-4">Occurrence Date</dt><dd class="col-sm-8">{{ r.incident_date }}</dd>
-        <dt class="col-sm-4">Location</dt><dd class="col-sm-8">{{ r.location }}</dd>
-        <dt class="col-sm-4">Aircraft Type</dt><dd class="col-sm-8">{{ r.aircraft_type }}</dd>
-        <dt class="col-sm-4">Operator</dt><dd class="col-sm-8">{{ r.operator_name }}</dd>
-        <dt class="col-sm-4">Occurrence Class</dt><dd class="col-sm-8"><span class="badge bg-dark">{{ r.occurrence_class }}</span></dd>
-        <dt class="col-sm-4">CICTT Category</dt><dd class="col-sm-8">{{ r.category_code or '-' }} {% if r.category_name %}&mdash; {{ r.category_name }}{% endif %}</dd>
-        <dt class="col-sm-4">Published At</dt><dd class="col-sm-8">{{ r.published_at }}</dd>
-      </dl>
-      {% if r.file_path %}
-        <a class="btn btn-primary" href="/public/report/{{ r.report_id }}?download=1">Download Published Report</a>
-      {% else %}
-        <div class="text-muted small">No downloadable file attached to this published record.</div>
-      {% endif %}
+<body>
+{% set is_prelim = (r.report_type == 'Preliminary') %}
+{% set is_interim = (r.report_type == 'Interim Statement') %}
+{% set is_draft = (r.report_type == 'Draft Final') %}
+{% set is_final = (r.report_type == 'Final') %}
+{% if not standalone %}
+<header class="pub-nav py-3 no-print">
+  <div class="container d-flex align-items-center justify-content-between">
+    <a href="{{ back_url or '/public' }}" class="d-flex align-items-center gap-2 text-decoration-none">
+      <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="2" y="7" width="36" height="26" rx="6" fill="#ff6a13"/>
+        <rect x="2" y="15" width="36" height="3" fill="#0b1629" opacity=".88"/>
+        <rect x="2" y="22" width="36" height="3" fill="#0b1629" opacity=".88"/>
+        <circle cx="9" cy="29" r="1.8" fill="#0b1629"/>
+        <path d="M24 11.5h10" stroke="#0b1629" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <div class="brand-name text-white fw-bold">BlackBox<b style="color:#ff6a13">DB</b></div>
+        <div class="small" style="color:#94a3b8;font-size:.74rem">{{ portal_subtitle or 'Public Aviation Safety Portal' }}</div>
+      </div>
+    </a>
+    <div class="d-flex gap-2">
+      <a class="btn btn-sm btn-outline-light" href="{{ back_url or '/public' }}">&larr; {{ back_label or 'All Published Reports' }}</a>
+      <a class="btn btn-sm btn-orange" href="{{ download_url or ('/public/report/' ~ r.report_id ~ '?download=1') }}">Download Official HTML</a>
+      <button type="button" class="btn btn-sm btn-light fw-semibold" onclick="window.print()">Print / Save PDF</button>
     </div>
   </div>
-</main>
+</header>
+{% endif %}
+
+{% set inc = ex.incident %}
+<article class="paper-doc">
+  <div class="paper-stripe"></div>
+
+  {% if is_draft %}
+  <div style="background:#7f1d1d;color:#fff;padding:10px 24px;text-align:center;font-family:'Segoe UI',sans-serif;font-size:.82rem;font-weight:700;letter-spacing:.08em">
+    CONFIDENTIAL DRAFT FINAL REPORT &mdash; FOR ANNEX 13 &sect;6.3 STATE CONSULTATION ONLY &middot; NOT FOR PUBLIC RELEASE
+  </div>
+  {% elif is_prelim %}
+  <div style="background:#1e3a5f;color:#fff;padding:9px 24px;text-align:center;font-family:'Segoe UI',sans-serif;font-size:.8rem;font-weight:700;letter-spacing:.06em">
+    PRELIMINARY REPORT (ANNEX 13 &sect;7.4) &mdash; FACTUAL INFORMATION ONLY &middot; ANALYSIS &amp; PROBABLE CAUSE PENDING
+  </div>
+  {% elif is_interim %}
+  <div style="background:#78350f;color:#fff;padding:9px 24px;text-align:center;font-family:'Segoe UI',sans-serif;font-size:.8rem;font-weight:700;letter-spacing:.06em">
+    INTERIM STATEMENT (ANNEX 13 &sect;6.6) &mdash; INVESTIGATION ONGOING &middot; PROGRESS &amp; INTERIM SAFETY ISSUES
+  </div>
+  {% endif %}
+
+  <!-- ==================== OFFICIAL ANNEX 13 COVER BLOCK ==================== -->
+  <section class="cover-block">
+    <div class="d-flex justify-content-between align-items-start flex-wrap flex-md-nowrap gap-3">
+      <div class="d-flex align-items-center gap-3">
+        <svg width="52" height="52" viewBox="0 0 40 40" class="flex-shrink-0" aria-hidden="true">
+          <rect x="2" y="7" width="36" height="26" rx="6" fill="#ff6a13"/>
+          <rect x="2" y="15" width="36" height="3" fill="#0b1629"/>
+          <rect x="2" y="22" width="36" height="3" fill="#0b1629"/>
+          <circle cx="9" cy="29" r="1.8" fill="#0b1629"/>
+          <path d="M24 11.5h10" stroke="#0b1629" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <div class="authority-kicker">ICAO Annex 13 &middot; Official Safety Investigation Publication</div>
+          <div class="authority-name">{{ inc.authority_name if inc else 'Bureau of Air Safety Investigation (BASI)' }}</div>
+        </div>
+      </div>
+      <div class="doc-ref-box flex-shrink-0">
+        <div><b>REPORT NO:</b> {{ r.case_number }}</div>
+        <div><b>EDITION:</b> {{ r.report_type }} (v{{ ex.version_no }})</div>
+        <div><b>CLASS:</b> {{ r.occurrence_class|upper }}</div>
+        <div><b>RELEASED:</b> {{ r.published_at.strftime('%d %b %Y') if r.published_at else '-' }}</div>
+      </div>
+    </div>
+
+    <h1 class="report-main-title">
+      {{ r.report_type }} Aircraft {{ r.occurrence_class }} Investigation Report
+    </h1>
+    <div class="report-subtitle">
+      {{ r.operator_name }} &middot; {{ r.aircraft_type }}{% if inc and inc.registration_no %} (Registration {{ inc.registration_no }}){% endif %}
+      &mdash; {{ r.location }} &middot; {{ r.incident_date }}
+    </div>
+
+    <table class="cover-meta-table">
+      <tr>
+        <th>Case Reference</th><td>{{ r.case_number }}</td>
+        <th>Occurrence Date</th><td>{{ r.incident_date }}</td>
+      </tr>
+      <tr>
+        <th>Aircraft Type</th><td>{{ r.aircraft_type }}{% if inc and inc.year_built %} (Built {{ inc.year_built }}){% endif %}</td>
+        <th>Registration</th><td>{{ inc.registration_no if inc else '-' }}</td>
+      </tr>
+      <tr>
+        <th>Operator</th><td>{{ r.operator_name }}{% if inc and inc.operator_country %} ({{ inc.operator_country }}){% endif %}</td>
+        <th>Phase of Flight</th><td>{{ inc.phase_of_flight if inc else '-' }}</td>
+      </tr>
+      <tr>
+        <th>Occurrence Location</th><td>{{ r.location }}</td>
+        <th>CICTT / ADREP Code</th><td>{{ r.category_code or '-' }}{% if r.category_name %} &mdash; {{ r.category_name }}{% endif %}</td>
+      </tr>
+      <tr>
+        <th>Investigation Level</th><td>{{ (inc.investigation_level ~ ' Investigation') if inc and inc.investigation_level else 'Full Annex 13 Investigation' }}</td>
+        <th>Publication Status</th>
+        <td>
+          {% if is_draft %}
+            <span class="seal-stamp" style="color:#991b1b;border-color:#991b1b">Confidential Draft (&sect;6.3)</span>
+          {% elif is_prelim %}
+            <span class="seal-stamp" style="color:#1e3a5f;border-color:#1e3a5f">Preliminary Release (&sect;7.4)</span>
+          {% elif is_interim %}
+            <span class="seal-stamp" style="color:#92400e;border-color:#92400e">Interim Statement (&sect;6.6)</span>
+          {% else %}
+            <span class="seal-stamp">Official Final Release (&sect;6.5)</span>
+          {% endif %}
+        </td>
+      </tr>
+    </table>
+
+    <div class="annex-notice">
+      <b>ICAO Annex 13 Objective (&sect;3.1) &amp; Record Protection (&sect;5.12):</b>
+      In accordance with Annex 13 to the Convention on International Civil Aviation, the sole objective of the investigation of an accident or incident shall be the prevention of accidents and incidents. It is not the purpose of this activity to apportion blame or liability. In strict compliance with &sect;5.12, personal names, witness identities, and cockpit voice recordings (CVR) are excluded from this report.
+    </div>
+  </section>
+
+  <!-- ==================== OFFICIAL ANNEX 13 BODY (APPENDIX 1 FORMAT) ==================== -->
+  <div class="report-body">
+
+    <!-- Table of Contents -->
+    <nav class="toc-box">
+      <div class="toc-title">
+        {% if is_prelim %}
+          Table of Contents (ICAO Annex 13 &sect;7.4 Preliminary Report Format)
+        {% elif is_interim %}
+          Table of Contents (ICAO Annex 13 &sect;6.6 Interim Statement Format)
+        {% else %}
+          Table of Contents (ICAO Annex 13 Appendix 1 Format)
+        {% endif %}
+      </div>
+      <div class="toc-grid">
+        <a href="#synopsis">0. Synopsis &amp; Executive Summary</a>
+        <a href="#sec1">1. Factual Information (Flight, Injuries, Weather, Scene, Recorders)</a>
+        {% if is_prelim %}
+          <a href="#sec2">2. Notified States &amp; Investigation Next Steps</a>
+          <a href="#doc-control">3. Document Control &amp; Verification</a>
+        {% elif is_interim %}
+          <a href="#sec2">2. Investigation Progress &amp; Participating States</a>
+          <a href="#sec4">3. Interim Safety Recommendations</a>
+          <a href="#doc-control">4. Document Control &amp; Verification</a>
+        {% else %}
+          <a href="#sec2">2. Analysis &amp; Participating States</a>
+          <a href="#sec3">3. Conclusions (Findings &amp; Probable Cause)</a>
+          <a href="#sec4">4. Safety Recommendations</a>
+          <a href="#doc-control">5. Document Control &amp; Cryptographic Verification</a>
+        {% endif %}
+      </div>
+    </nav>
+
+    <!-- 0. SYNOPSIS -->
+    <h2 class="chapter-hdr" id="synopsis"><span>0.</span> Synopsis</h2>
+    <p>
+      On <b>{{ r.incident_date }}</b>, a <b>{{ r.aircraft_type }}</b>{% if inc and inc.registration_no %} (registration <b>{{ inc.registration_no }}</b>){% endif %},
+      operated by <b>{{ r.operator_name }}</b>, was involved in a classified <b>{{ r.occurrence_class }}</b>
+      {% if inc and inc.phase_of_flight %}during the <b>{{ inc.phase_of_flight }}</b> phase of flight {% endif %}
+      at <b>{{ r.location }}</b>.
+      {% if r.category_name %}The occurrence was coded under the CAST/ICAO Common Taxonomy (CICTT) as <b>{{ r.category_code }} ({{ r.category_name }})</b>.{% endif %}
+    </p>
+    {% if inc and inc.description %}
+    <p>{{ inc.description }}</p>
+    {% endif %}
+    {% if ex.summary_notes %}
+    <p><b>Release Summary:</b> {{ ex.summary_notes }}</p>
+    {% endif %}
+
+    <!-- 1. FACTUAL INFORMATION -->
+    <h2 class="chapter-hdr" id="sec1"><span>1.</span> Factual Information</h2>
+
+    <h3 class="sub-hdr">1.1 History of the Flight &amp; Occurrence Classification</h3>
+    <p>
+      The investigating authority ({{ inc.authority_name if inc else 'BASI' }}) initiated a formal Annex 13 investigation
+      under Case Reference <b>{{ r.case_number }}</b>{% if inc and inc.start_date %} on {{ inc.start_date }}{% endif %}.
+      {% if inc and inc.end_date %}The investigation was formally completed on {{ inc.end_date }}.{% endif %}
+      The occurrence was categorized as <b>{{ r.occurrence_class }}</b> with severity <b>{{ inc.severity if inc else r.occurrence_class }}</b>.
+    </p>
+
+    <h3 class="sub-hdr">1.2 Injuries to Persons (ICAO Annex 13 4&times;4 Matrix)</h3>
+    {% if injuries %}
+    <table class="official-tbl">
+      <thead>
+        <tr>
+          <th>Injuries</th>
+          <th class="text-center">Fatal</th>
+          <th class="text-center">Serious</th>
+          <th class="text-center">Minor</th>
+          <th class="text-center">None</th>
+          <th class="text-center">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in injuries %}
+        {% set row_tot = (m.fatal_count or 0) + (m.serious_count or 0) + (m.minor_count or 0) + (m.none_count or 0) %}
+        <tr>
+          <td><b>{{ m.person_group }}</b></td>
+          <td class="text-center {{ 'text-danger fw-bold' if m.fatal_count > 0 }}">{{ m.fatal_count }}</td>
+          <td class="text-center">{{ m.serious_count }}</td>
+          <td class="text-center">{{ m.minor_count }}</td>
+          <td class="text-center">{{ m.none_count }}</td>
+          <td class="text-center fw-semibold">{{ row_tot }}</td>
+        </tr>
+        {% endfor %}
+        <tr class="total-row">
+          <td>TOTAL</td>
+          <td class="text-center {{ 'text-danger' if ex.injury_totals.fatal > 0 }}">{{ ex.injury_totals.fatal }}</td>
+          <td class="text-center">{{ ex.injury_totals.serious }}</td>
+          <td class="text-center">{{ ex.injury_totals.minor }}</td>
+          <td class="text-center">{{ ex.injury_totals.none }}</td>
+          <td class="text-center">{{ ex.injury_totals.total }}</td>
+        </tr>
+      </tbody>
+    </table>
+    {% else %}
+    <p>Total reported casualties: <b>{{ inc.fatalities if inc else 0 }}</b> fatalities and <b>{{ inc.injuries if inc else 0 }}</b> non-fatal injuries.</p>
+    {% endif %}
+
+    <h3 class="sub-hdr">1.3 Meteorological Information</h3>
+    {% if ex.weather %}
+    <table class="official-tbl">
+      <thead>
+        <tr><th>Weather Condition</th><th>Visibility (km)</th><th>Wind Speed (km/h)</th><th>Temperature (&deg;C)</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>{{ ex.weather.condition_type }}</td>
+          <td>{{ ex.weather.visibility_km if ex.weather.visibility_km is not none else '-' }}</td>
+          <td>{{ ex.weather.wind_speed_kmh if ex.weather.wind_speed_kmh is not none else '-' }}</td>
+          <td>{{ ex.weather.temperature_c if ex.weather.temperature_c is not none else '-' }}</td>
+        </tr>
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted">No separate meteorological station parameters were attached to the public summary.</p>
+    {% endif %}
+
+    <h3 class="sub-hdr">1.4 Wreckage, On-Scene Assessment &amp; Emergency Response (ARFF)</h3>
+    {% if ex.scene %}
+    <table class="official-tbl">
+      <tbody>
+        <tr><th style="width:28%">Wreckage Distribution</th><td>{{ ex.scene.wreckage_distribution }}</td></tr>
+        <tr><th>Post-Impact Fire</th><td>{{ 'Yes — Post-impact fire occurred' if ex.scene.post_impact_fire else 'No post-impact fire reported' }}</td></tr>
+        <tr><th>Perimeter &amp; Security</th><td>{{ ex.scene.perimeter_secured_by }}{% if ex.scene.perimeter_radius_m %} ({{ ex.scene.perimeter_radius_m }} m radius){% endif %}</td></tr>
+        {% if ex.scene.ground_damage_summary %}<tr><th>Third-Party / Ground Damage</th><td>{{ ex.scene.ground_damage_summary }}</td></tr>{% endif %}
+        <tr><th>On-Scene Observations</th><td>{{ ex.scene.initial_observations }}</td></tr>
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted">On-scene wreckage assessment details are maintained in the investigating authority's technical docket.</p>
+    {% endif %}
+
+    {% if ex.responders %}
+    <table class="official-tbl">
+      <thead>
+        <tr><th>Emergency Agency</th><th>Type</th><th class="text-center">Response Time</th><th class="text-center">Assisted</th><th>Actions Taken</th></tr>
+      </thead>
+      <tbody>
+        {% for rp in ex.responders %}
+        <tr>
+          <td><b>{{ rp.agency_name }}</b></td>
+          <td>{{ rp.agency_type }}</td>
+          <td class="text-center fw-bold">{{ rp.response_minutes }} min</td>
+          <td class="text-center">{{ rp.casualties_assisted }}</td>
+          <td>{{ rp.actions_taken }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    <h3 class="sub-hdr">1.5 Flight Recorders &amp; Public Evidence Register (&sect;5.12 Compliant)</h3>
+    {% if ex.recorders %}
+    <table class="official-tbl">
+      <thead><tr><th>Evidence Code</th><th>Type</th><th>Description</th><th>Custody Status</th></tr></thead>
+      <tbody>
+        {% for ev in ex.recorders %}
+        <tr>
+          <td><code>{{ ev.item_code }}</code></td>
+          <td><b>{{ ev.item_type }}</b></td>
+          <td>{{ ev.description }}</td>
+          <td>{{ ev.current_location }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="small text-muted">Note: Protected Cockpit Voice Recorder (CVR) transcripts and eyewitness statements are withheld from public release in accordance with ICAO Annex 13 &sect;5.12.</p>
+    {% else %}
+    <p class="text-muted">Shareable flight-recorder metadata is maintained in the case evidence ledger; protected CVR items are withheld under Annex 13 &sect;5.12.</p>
+    {% endif %}
+
+    <!-- 2. ANALYSIS / PROGRESS & PARTICIPATING STATES -->
+    <h2 class="chapter-hdr" id="sec2">
+      <span>2.</span>
+      {% if is_prelim %}Notified States &amp; Investigation Next Steps{% elif is_interim %}Investigation Progress &amp; Participating States{% else %}Analysis &amp; International Participation{% endif %}
+    </h2>
+    {% if is_prelim %}
+    <p>
+      This Preliminary Report presents initial factual information established within 30 days of the occurrence in accordance with ICAO Annex 13 &sect;7.4.
+      Technical examination of recovered flight recorders, wreckage components, and operational records is ongoing.
+      <b>No analysis, probable cause, or formal safety conclusions are included in this preliminary edition.</b>
+    </p>
+    {% elif is_interim %}
+    <p>
+      In accordance with ICAO Annex 13 &sect;6.6, this Interim Statement is issued to report the progress of the ongoing investigation and any safety issues identified to date.
+      Final analysis and probable cause determinations remain subject to completion of technical examination and State consultation.
+    </p>
+    {% else %}
+    <p>
+      The investigation examined operational, technical, environmental, and organizational factors in accordance with ICAO Annex 13 Chapter 5.
+      All conclusions in Chapter 3 are supported by verified physical and recorded evidence collected under an append-only chain of custody.
+    </p>
+    {% endif %}
+    {% if ex.states %}
+    <h3 class="sub-hdr">2.1 Notified States &amp; International Authorities (Annex 13 Chapter 4)</h3>
+    <table class="official-tbl">
+      <thead><tr><th>Annex 13 Role</th><th>Authority</th><th>State / Organization</th></tr></thead>
+      <tbody>
+        {% for st in ex.states %}
+        <tr>
+          <td><b>{{ st.notified_as }}</b></td>
+          <td>{{ st.short_name }} &mdash; {{ st.org_name }}</td>
+          <td>{{ st.state_name or 'International' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if not is_prelim and not is_interim %}
+    <!-- 3. CONCLUSIONS (Draft Final & Final Reports only) -->
+    <h2 class="chapter-hdr" id="sec3"><span>3.</span> Conclusions</h2>
+
+    <h3 class="sub-hdr">3.1 Probable Cause(s)</h3>
+    {% if ex.causes %}
+      <div class="cause-box">
+        <ol class="mb-0 ps-3">
+          {% for c in ex.causes %}
+          <li class="mb-1"><b>[Finding #{{ c.finding_no }}]</b> {{ c.text }}</li>
+          {% endfor %}
+        </ol>
+      </div>
+    {% else %}
+      <p class="text-muted">No probable cause statement is published in this {{ r.report_type|lower }} report version.</p>
+    {% endif %}
+
+    {% if ex.contributing %}
+    <h3 class="sub-hdr">3.2 Contributing Factors</h3>
+    <ol class="finding-list">
+      {% for cf in ex.contributing %}
+      <li><b>[Finding #{{ cf.finding_no }}]</b> {{ cf.text }}</li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+
+    {% if ex.factual_findings %}
+    <h3 class="sub-hdr">3.3 Additional Factual Findings</h3>
+    <ol class="finding-list">
+      {% for ff in ex.factual_findings %}
+      <li><b>[{{ ff.finding_type }} #{{ ff.finding_no }}]</b> {{ ff.text }}</li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+    {% endif %}
+
+    {% if not is_prelim %}
+    <!-- 4. SAFETY RECOMMENDATIONS (Interim, Draft Final, Final Reports) -->
+    <h2 class="chapter-hdr" id="sec4"><span>{{ '3.' if is_interim else '4.' }}</span> {{ 'Interim Safety Recommendations' if is_interim else 'Safety Recommendations' }}</h2>
+    {% if recs %}
+    <p>As a result of this investigation, the investigating authority issued the following safety recommendations to prevent recurrence:</p>
+    <table class="official-tbl">
+      <thead>
+        <tr><th style="width:16%">Ref #</th><th style="width:22%">Addressee</th><th>Safety Action Recommended</th><th style="width:12%">Status</th></tr>
+      </thead>
+      <tbody>
+        {% for rec in recs %}
+        <tr>
+          <td><b>{{ rec.rec_number or 'REC' }}</b></td>
+          <td>{{ rec.addressee }}</td>
+          <td>{{ rec.rec_text }}</td>
+          <td><b>{{ rec.status }}</b></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted">No safety recommendations were issued with this {{ r.report_type|lower }} version.</p>
+    {% endif %}
+    {% endif %}
+
+  </div>
+
+  <!-- ==================== DOCUMENT CONTROL FOOTER ==================== -->
+  <footer class="doc-footer" id="doc-control">
+    <div class="row g-2 align-items-center">
+      <div class="col-md-8">
+        <div><b>Document Control:</b> Case {{ r.case_number }} &middot; {{ r.report_type }} Report v{{ ex.version_no }} &middot; Published {{ r.published_at.strftime('%d %B %Y, %H:%M UTC') if r.published_at else '-' }}</div>
+        {% if ex.sha256_hex %}
+        <div><b>SHA-256 Digest:</b> <code>{{ ex.sha256_hex }}</code></div>
+        {% endif %}
+        <div class="mt-1">Generated from read-only public views (<code>pub.v_published_reports</code>) &middot; BlackBoxDB Aviation Safety Portal</div>
+      </div>
+      <div class="col-md-4 text-md-end">
+        <span class="seal-stamp">Annex 13 Verified Release</span>
+      </div>
+    </div>
+  </footer>
+</article>
 </body>
 </html>

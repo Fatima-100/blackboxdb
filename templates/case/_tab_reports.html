@@ -39,11 +39,14 @@
                 {% endif %}
               </td>
               <td class="text-end">
-                {% if is_admin and r.report_type == 'Draft Final' and r.status == 'Draft' %}
-                <form method="post" action="/case/{{ case.investigation_id }}/reports/{{ r.report_id }}/consult">
-                  <button class="btn btn-sm btn-outline-primary">Send for Consultation</button>
-                </form>
-                {% endif %}
+                <div class="d-flex justify-content-end gap-1 flex-wrap">
+                  <a class="btn btn-sm btn-dark" href="/case/{{ case.investigation_id }}/reports/{{ r.report_id }}/view" target="_blank">View Official Report</a>
+                  {% if is_admin and r.report_type == 'Draft Final' and r.status == 'Draft' %}
+                  <form method="post" action="/case/{{ case.investigation_id }}/reports/{{ r.report_id }}/consult">
+                    <button class="btn btn-sm btn-outline-primary">Send for Consultation</button>
+                  </form>
+                  {% endif %}
+                </div>
                 {% if r.report_type == 'Draft Final' %}
                 <div class="mt-1">
                   <a class="btn btn-sm btn-outline-secondary py-0 px-1" href="/case/{{ case.investigation_id }}/report/{{ r.report_id }}/annex">Annex &sect;6.3</a>

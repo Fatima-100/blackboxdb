@@ -18,6 +18,8 @@ STAFF = ("Admin", "Investigator", "Officer")
 EDITORS = ("Admin", "Investigator")
 PERMS = {   # endpoint -> roles allowed (anything not listed is open to every logged-in role)
     "dashboard": STAFF, "investigators": STAFF, "investigator_detail": STAFF, "reports": STAFF, "audit": STAFF,
+    "incidents": ("Admin", "Investigator", "Officer", "Airline"),
+    "recommendations": ("Admin", "Investigator", "Officer", "Airline", "Regulator"),
     "admin": ("Admin",), "admin_add": ("Admin",), "admin_user": ("Admin",),
     "incident_new": EDITORS, "incident_edit": EDITORS, "investigation_open": EDITORS,
     "investigation_end": EDITORS, "recommendation_issue": EDITORS,
@@ -221,6 +223,8 @@ def recommendations():
                     ORDER BY r.status, r.due_date""")
     if session["role"] == "Airline":
         rows = [r for r in rows if r["airline_id"] == session["airline_id"]]
+    elif session["role"] == "Regulator" and session.get("org_id"):
+        rows = [r for r in rows if r.get("addressee_org_id") == session["org_id"]]
     return render_template("recommendations.html", rows=rows)
 
 @app.route("/recommendations/<int:rid>/close", methods=["POST"])
